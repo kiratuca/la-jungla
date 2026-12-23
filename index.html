@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La jungla de la Laura</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Cormorant+Garamond:ital,wght@1,500&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:#fff;color:#141414}
+main{max-width:480px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+h1{font-size:23px;margin:0;letter-spacing:-.02em}h2{font-size:18px;margin:12px 0 0}
+a{color:inherit}
+.sci{font:italic 500 18px 'Cormorant Garamond',Georgia,serif;color:#555}
+.muted{font-size:14px;color:#555}
+.row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+button,.btn{min-height:44px;padding:0 18px;border-radius:24px;border:1px solid #ddd;background:#fff;color:#141414;font:500 15px Inter,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.dark{background:#141414;color:#fff;border-color:#141414}
+.plus{width:48px;height:48px;padding:0;font-size:26px;flex:none}
+input,select,textarea{width:100%;min-height:48px;border-radius:12px;border:1px solid #ccc;padding:10px 14px;font:500 16px Inter,sans-serif;background:#fff;color:#141414}
+label{font-size:13px;color:#555;display:flex;flex-direction:column;gap:6px}
+.ph{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px;background:#eef0ec;display:block}
+.wide .ph{aspect-ratio:1}
+.card{text-decoration:none}.wide{grid-column:1/-1}
+.box{border:1px solid #e2e2e2;border-radius:14px;padding:12px 14px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.care{background:#f5f5f2;border-radius:14px;padding:12px}
+.compare{position:relative}.compare .top{position:absolute;inset:0}
+.thumb{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#eef0ec;flex:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="care.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
