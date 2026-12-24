@@ -53,3 +53,6 @@ create policy own_files on storage.objects for all to authenticated
 
 -- Foto de portada triada
 alter table public.plants add column if not exists cover uuid references public.photos(id) on delete set null;
+
+-- Foto d'estudi separada de les reals
+alter table public.photos add column if not exists studio boolean not null default false;

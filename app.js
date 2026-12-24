@@ -59,14 +59,16 @@ async function load() {
   plants.sort((a, b) => a.name.localeCompare(b.name, 'ca', { sensitivity: 'base' }));
   return plants.map((p) => ({
     ...p,
-    photos: photos.filter((f) => f.plant_id === p.id).map((f) => ({ ...f, url: urls[f.path] || '' })),
+    // Les reals i la d'estudi van separades: l'evolució només fa servir les reals.
+    photos: photos.filter((f) => f.plant_id === p.id && !f.studio).map((f) => ({ ...f, url: urls[f.path] || '' })),
+    studio: photos.filter((f) => f.plant_id === p.id && f.studio).map((f) => ({ ...f, url: urls[f.path] || '' })).at(-1),
     entries: entries.filter((n) => n.plant_id === p.id),
   }));
 }
 const CAT = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 3l5 4a10 10 0 0 1 6 0l5-4v10c0 4.4-3.6 8-8 8s-8-3.6-8-8z"/><g fill="#fff"><circle cx="9" cy="13" r="1.4"/><circle cx="15" cy="13" r="1.4"/><path d="M10.800 16h2.4L12 17.400z"/></g></svg>';
 const catText = { si: 'Tòxica per a gats', no: 'Apta per a gats' };
 const catBadge = (p) => { const t = window.catFor(p.species); return t ? `<span class="cat ${t}" role="img" aria-label="${catText[t]}">${CAT}</span>` : ''; };
-const last = (p) => (p.photos.find((f) => f.id === p.cover) || p.photos.at(-1))?.url || 'icon.png';
+const last = (p) => (p.photos.find((f) => f.id === p.cover) || p.studio || p.photos.at(-1))?.url || 'icon.png';
 
 // Redueix la foto a 1400 px perquè ocupi poc.
 async function shrink(file) {
@@ -81,11 +83,56 @@ async function shrink(file) {
   URL.revokeObjectURL(img.src);
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('No he pogut llegir la foto'))), 'image/jpeg', 0.82));
 }
-async function savePhoto(plantId, blob, date) {
+async function savePhoto(plantId, blob, date, studio = false) {
   const { data: { user } } = await db.auth.getUser();
   const path = `${user.id}/${crypto.randomUUID()}.jpg`;
   must(await db.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' }));
-  must(await db.from('photos').insert({ plant_id: plantId, path, taken_on: date || today() }));
+  must(await db.from('photos').insert({ plant_id: plantId, path, taken_on: date || today(), studio }));
+}
+
+async function saveStudio(p, file) {
+  await savePhoto(p.id, await shrink(file), today(), true);
+  if (p.studio) {
+    must(await db.from('photos').delete().eq('id', p.studio.id));
+    await db.storage.from('photos').remove([p.studio.path]);
+  }
+  must(await db.from('plants').update({ cover: null }).eq('id', p.id));
+}
+
+function importar(plants) {
+  draw(`${back}<div><h1>Fotos d'estudi</h1><div class="muted">Tria-les totes de cop. Les reals es queden dins de cada planta.</div></div>
+  <label class="btn filebtn">Triar les fotos<input type="file" id="files" accept="image/*" multiple></label>
+  <div id="list" style="display:flex;flex-direction:column;gap:12px"></div><button id="go" class="dark" hidden>Desar</button>`);
+  let files = [];
+  // Del nom del fitxer ("08-monstera-1-estudi.jpg") a la planta: nom i número de repetida.
+  const slug = (v) => fold(v).replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+  const guess = (name) => {
+    const m = name.replace(/\.[^.]+$/, '').replace(/^\d+[-_ ]*/, '').replace(/[-_ ]*estudi$/i, '').match(/^(.*?)(?:[-_ ]*(\d+))?$/);
+    return plants.filter((p) => slug(p.name) === slug(m[1]))[(Number(m[2]) || 1) - 1];
+  };
+  $('#files').onchange = () => {
+    files = [...$('#files').files].sort((a, b) => a.name.localeCompare(b.name, 'ca', { numeric: true }));
+    $('#list').innerHTML = files.map((f, i) => {
+      const hit = guess(f.name);
+      return `<div class="box match"><img src="${URL.createObjectURL(f)}" alt="Foto d'estudi"><img id="real${i}" src="${esc(hit?.photos.at(-1)?.url || 'icon.png')}" alt="Foto real">
+      <div><div class="muted">${esc(f.name)}</div><select data-i="${i}" aria-label="Planta per a ${esc(f.name)}"><option value="">No la importis</option>${plants.map((p) => {
+        const same = plants.filter((x) => x.name === p.name);
+        return `<option value="${p.id}" ${hit === p ? 'selected' : ''}>${esc(p.name)}${same.length > 1 ? ' ' + (same.indexOf(p) + 1) : ''}</option>`;
+      }).join('')}</select></div></div>`;
+    }).join('');
+    $('#go').hidden = !files.length;
+    app.querySelectorAll('[data-i]').forEach((s) => (s.onchange = () => ($('#real' + s.dataset.i).src = plants.find((p) => p.id === s.value)?.photos.at(-1)?.url || 'icon.png')));
+  };
+  on('#go', 'click', async (b) => {
+    const chosen = [...app.querySelectorAll('[data-i]')].filter((s) => s.value).map((s) => [files[s.dataset.i], plants.find((p) => p.id === s.value)]);
+    if (new Set(chosen.map(([, p]) => p.id)).size < chosen.length) return alert('Hi ha dues fotos assignades a la mateixa planta.');
+    let done = 0;
+    for (const [file, p] of chosen) {
+      b.textContent = `Desant ${++done} de ${chosen.length}…`;
+      await saveStudio(p, file);
+    }
+    location.hash = '';
+  });
 }
 
 function login() {
@@ -112,12 +159,13 @@ function home(plants) {
   <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
   <div class="row muted"><span class="cat si mini">${CAT}</span> Tòxica per a gats <span class="cat no mini">${CAT}</span> Apta</div>
   ${picking ? '<div class="row"><button id="all">Totes</button><button id="apply" class="dark"></button><button id="cancel">Cancel·lar</button></div>' : '<button id="pick">💧 Marcar regades</button>'}
-  <div class="grid">${list.map((p, i) => `<a class="card ${i === 0 ? 'wide' : ''} ${picked.has(p.id) ? 'picked' : ''}" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
+  <div class="grid">${list.map((p, i) => `<a class="card ${picked.has(p.id) ? 'picked' : ''}" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
   <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${catBadge(p)}
   <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="muted">${watered(p)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
+  <a class="btn" href="#importar">Importar fotos d'estudi</a>
   <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
   const cards = [...app.querySelectorAll('.card')];
-  const search = () => cards.forEach((c, i) => { c.hidden = !c.dataset.q.includes(fold(query.trim())); c.classList.toggle('wide', i === 0 && !query.trim()); });
+  const search = () => cards.forEach((c) => { c.hidden = !c.dataset.q.includes(fold(query.trim())); });
   $('#search').oninput = (e) => { query = e.target.value; search(); };
   search();
   weather();
@@ -143,12 +191,12 @@ function home(plants) {
   on('[data-f]', 'click', (b) => { filter = b.dataset.f; picked.clear(); home(plants); });
   on('#out', 'click', async () => { await db.auth.signOut(); login(); });
   on('#backup', 'click', async () => {
-    const copy = await Promise.all(plants.map(async (p) => ({ ...p, photos: await Promise.all(p.photos.map(async (f) => {
+    const copy = await Promise.all(plants.map(async (p) => ({ ...p, photos: await Promise.all([...p.photos, ...(p.studio ? [p.studio] : [])].map(async (f) => {
       const res = await fetch(f.url);
       if (!res.ok) throw new Error("No he pogut baixar una foto; la còpia no s'ha fet");
       const blob = await res.blob();
       const image = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
-      return { taken_on: f.taken_on, image };
+      return { taken_on: f.taken_on, studio: f.studio, image };
     })) })));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(copy)], { type: 'application/json' }));
@@ -210,11 +258,14 @@ function fitxa(p) {
   draw(`${back}<img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}">
   <div><h1>${esc(p.name)}</h1><div class="sci">${esc(p.species)}</div>
   <div class="catline ${window.catFor(p.species)}">${CAT} ${catText[window.catFor(p.species)] || 'Gats: sense confirmar'}</div></div>
+  ${p.studio && now ? `<h2>Foto real</h2><img class="ph" src="${esc(now.url)}" alt="Foto real de ${esc(p.name)}">` : ''}
   ${p.photos.length > 1 ? `<h2>Evolució</h2><div class="compare"><img class="ph" src="${esc(now.url)}" alt="Ara"><div class="top" id="top" style="clip-path:inset(0 50% 0 0)"><img class="ph" src="${esc(first.url)}" alt="Abans"></div></div>
   <input type="range" id="range" value="50" aria-label="Comparar abans i ara" style="border:0;padding:0;accent-color:#141414">
   <div class="row between muted"><span>${nice(first.taken_on)}</span><span>${nice(now.taken_on)}</span></div>` : ''}
   <label>Data de la foto<input type="date" id="date" value="${today()}"></label><label class="btn filebtn">Afegir foto<input type="file" id="file" accept="image/*"></label>
-  ${p.photos.length ? `<h2>Fotos</h2><div class="strip">${p.photos.map((f) => `<figure><img src="${esc(f.url)}" alt="Foto del ${nice(f.taken_on)}"><figcaption class="muted">${nice(f.taken_on)}</figcaption>
+  <label class="btn filebtn">${p.studio ? 'Canviar' : 'Pujar'} foto d'estudi<input type="file" id="studio" accept="image/*"></label>
+  ${p.photos.length || p.studio ? `<h2>Fotos</h2><div class="strip">${p.studio ? `<figure><img src="${esc(p.studio.url)}" alt="Foto d'estudi"><figcaption class="muted">D'estudi</figcaption>
+  <button data-studio class="${p.studio.url === last(p) ? 'dark' : ''}">${p.studio.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${p.studio.id}" style="color:#a11">Esborrar</button></figure>` : ''}${p.photos.map((f) => `<figure><img src="${esc(f.url)}" alt="Foto del ${nice(f.taken_on)}"><figcaption class="muted">${nice(f.taken_on)}</figcaption>
   <button data-cover="${f.id}" class="${f.url === last(p) ? 'dark' : ''}">${f.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${f.id}" style="color:#a11">Esborrar</button></figure>`).join('')}</div>` : ''}
   <h2>Cures</h2><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(care[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
@@ -233,10 +284,14 @@ function fitxa(p) {
   $('#file').onchange = async () => {
     try { const f = $('#file').files[0]; if (f) { await savePhoto(p.id, await shrink(f), $('#date').value); await route(); } } catch (e) { fail(e); }
   };
+  $('#studio').onchange = async () => {
+    try { const f = $('#studio').files[0]; if (f) { await saveStudio(p, f); await route(); } } catch (e) { fail(e); }
+  };
+  on('[data-studio]', 'click', () => update({ cover: null }));
   on('[data-cover]', 'click', (b) => update({ cover: b.dataset.cover }));
   on('[data-gone]', 'click', async (b) => {
     if (!confirm('Vols esborrar aquesta foto? No es pot desfer.')) return;
-    const photo = p.photos.find((f) => f.id === b.dataset.gone);
+    const photo = [...p.photos, p.studio].find((f) => f?.id === b.dataset.gone);
     must(await db.from('photos').delete().eq('id', photo.id));
     await db.storage.from('photos').remove([photo.path]);
     await route();
@@ -261,7 +316,8 @@ function fitxa(p) {
   });
   on('#del', 'click', async () => {
     if (!confirm(`Vols esborrar ${p.name} amb les fotos i apunts? No es pot desfer.`)) return;
-    if (p.photos.length) must(await db.storage.from('photos').remove(p.photos.map((f) => f.path)));
+    const paths = [...p.photos, p.studio].filter(Boolean).map((f) => f.path);
+    if (paths.length) must(await db.storage.from('photos').remove(paths));
     must(await db.from('plants').delete().eq('id', p.id));
     location.hash = '';
   });
@@ -294,6 +350,7 @@ async function route() {
     if (h === 'nova') return nova();
     const plants = await load();
     if (h === 'vacances') return vacances(plants);
+    if (h === 'importar') return importar(plants);
     const p = h.startsWith('p/') && plants.find((x) => x.id === h.slice(2));
     return p ? fitxa(p) : home(plants);
   } catch (e) {
