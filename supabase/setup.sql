@@ -50,3 +50,6 @@ drop policy if exists own_files on storage.objects;
 create policy own_files on storage.objects for all to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text)
   with check (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Foto de portada triada
+alter table public.plants add column if not exists cover uuid references public.photos(id) on delete set null;

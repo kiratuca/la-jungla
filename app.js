@@ -6,7 +6,36 @@ const today = () => new Date().toLocaleDateString('sv');
 const nice = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const must = ({ data, error }) => { if (error) throw error; return data; };
 const back = '<a href="#" class="muted" style="min-height:32px;text-decoration:none">← La jungla</a>';
-let filter = 'totes';
+let filter = 'totes', query = '', picking = false;
+const picked = new Set();
+const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const days = (d) => Math.round((new Date(today() + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
+const watered = (p) => {
+  if (!p.watered_on) return 'Sense reg apuntat';
+  const n = days(p.watered_on);
+  return n <= 0 ? 'Regada avui' : n === 1 ? 'Regada ahir' : `Fa ${n} dies que no la regues`;
+};
+
+// Previsió de Sabadell (Open-Meteo, gratuït i sense clau).
+let forecast = null;
+async function weather() {
+  const box = $('#weather');
+  if (!box) return;
+  try {
+    if (!forecast || Date.now() - forecast.at > 36e5) {
+      const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.55&longitude=2.11&daily=temperature_2m_min,temperature_2m_max&timezone=Europe%2FMadrid&forecast_days=3');
+      if (!res.ok) throw new Error(res.status);
+      const { daily } = await res.json();
+      forecast = { at: Date.now(), min: Math.round(Math.min(...daily.temperature_2m_min)), max: Math.round(Math.max(...daily.temperature_2m_max)) };
+    }
+    const { min, max } = forecast;
+    const warn = [min <= 3 && `❄️ Fred a la vista (${min}°): protegeix les d'exterior.`, max >= 32 && `☀️ Calor forta (${max}°): vigila el reg i el sol de les d'exterior.`].filter(Boolean);
+    box.className = warn.length ? 'box alert' : 'muted';
+    box.textContent = warn.join(' ') || `Sabadell, pròxims 3 dies: ${min}° a ${max}°. Cap alerta per a les d'exterior.`;
+  } catch {
+    box.textContent = "Ara no puc consultar el temps.";
+  }
+}
 
 const draw = (html) => { app.innerHTML = html; window.scrollTo(0, 0); };
 const fail = (e) => alert('Alguna cosa ha fallat: ' + (e.message || e));
@@ -37,7 +66,7 @@ async function load() {
 const CAT = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 3l5 4a10 10 0 0 1 6 0l5-4v10c0 4.4-3.6 8-8 8s-8-3.6-8-8z"/><g fill="#fff"><circle cx="9" cy="13" r="1.4"/><circle cx="15" cy="13" r="1.4"/><path d="M10.800 16h2.4L12 17.400z"/></g></svg>';
 const catText = { si: 'Tòxica per a gats', no: 'Apta per a gats' };
 const catBadge = (p) => { const t = window.catFor(p.species); return t ? `<span class="cat ${t}" role="img" aria-label="${catText[t]}">${CAT}</span>` : ''; };
-const last = (p) => p.photos.at(-1)?.url || 'icon.png';
+const last = (p) => (p.photos.find((f) => f.id === p.cover) || p.photos.at(-1))?.url || 'icon.png';
 
 // Redueix la foto a 1400 px perquè ocupi poc.
 async function shrink(file) {
@@ -78,13 +107,40 @@ function home(plants) {
   draw(`<div class="row between"><div><h1>La jungla de la Laura</h1>
   <div class="muted">${plants.length} plantes · <a href="#vacances">Mode vacances</a></div></div>
   <a class="btn dark plus" href="#nova" aria-label="Afegir planta">+</a></div>
+  ${plants.some((p) => p.place === 'exterior') ? '<div id="weather" class="muted">Mirant el temps…</div>' : ''}
+  <input type="search" id="search" placeholder="Cercar planta…" aria-label="Cercar planta" value="${esc(query)}">
   <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
   <div class="row muted"><span class="cat si mini">${CAT}</span> Tòxica per a gats <span class="cat no mini">${CAT}</span> Apta</div>
-  <div class="grid">${list.map((p, i) => `<a class="card ${i === 0 ? 'wide' : ''}" href="#p/${p.id}">
+  ${picking ? '<div class="row"><button id="all">Totes</button><button id="apply" class="dark"></button><button id="cancel">Cancel·lar</button></div>' : '<button id="pick">💧 Marcar regades</button>'}
+  <div class="grid">${list.map((p, i) => `<a class="card ${i === 0 ? 'wide' : ''} ${picked.has(p.id) ? 'picked' : ''}" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
   <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${catBadge(p)}
-  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
+  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="muted">${watered(p)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
   <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
-  on('[data-f]', 'click', (b) => { filter = b.dataset.f; home(plants); });
+  const cards = [...app.querySelectorAll('.card')];
+  const search = () => cards.forEach((c, i) => { c.hidden = !c.dataset.q.includes(fold(query.trim())); c.classList.toggle('wide', i === 0 && !query.trim()); });
+  $('#search').oninput = (e) => { query = e.target.value; search(); };
+  search();
+  weather();
+  const redraw = () => { const y = window.scrollY; home(plants); window.scrollTo(0, y); };
+  const count = () => { if (picking) { $('#apply').textContent = `Regades avui (${picked.size})`; $('#apply').disabled = !picked.size; } };
+  count();
+  on('#pick', 'click', () => { picking = true; redraw(); });
+  on('#cancel', 'click', () => { picking = false; picked.clear(); redraw(); });
+  on('#all', 'click', () => { cards.filter((c) => !c.hidden).forEach((c) => { picked.add(c.dataset.id); c.classList.add('picked'); }); count(); });
+  on('#apply', 'click', async () => {
+    for (const id of picked) must(await db.from('plants').update({ watered_on: today() }).eq('id', id));
+    picking = false;
+    picked.clear();
+    await route();
+  });
+  if (picking) cards.forEach((c) => (c.onclick = (e) => {
+    e.preventDefault();
+    const { id } = c.dataset;
+    if (!picked.delete(id)) picked.add(id);
+    c.classList.toggle('picked', picked.has(id));
+    count();
+  }));
+  on('[data-f]', 'click', (b) => { filter = b.dataset.f; picked.clear(); home(plants); });
   on('#out', 'click', async () => { await db.auth.signOut(); login(); });
   on('#backup', 'click', async () => {
     const copy = await Promise.all(plants.map(async (p) => ({ ...p, photos: await Promise.all(p.photos.map(async (f) => {
@@ -158,9 +214,11 @@ function fitxa(p) {
   <input type="range" id="range" value="50" aria-label="Comparar abans i ara" style="border:0;padding:0;accent-color:#141414">
   <div class="row between muted"><span>${nice(first.taken_on)}</span><span>${nice(now.taken_on)}</span></div>` : ''}
   <label>Data de la foto<input type="date" id="date" value="${today()}"></label><label class="btn filebtn">Afegir foto<input type="file" id="file" accept="image/*"></label>
+  ${p.photos.length ? `<h2>Fotos</h2><div class="strip">${p.photos.map((f) => `<figure><img src="${esc(f.url)}" alt="Foto del ${nice(f.taken_on)}"><figcaption class="muted">${nice(f.taken_on)}</figcaption>
+  <button data-cover="${f.id}" class="${f.url === last(p) ? 'dark' : ''}">${f.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${f.id}" style="color:#a11">Esborrar</button></figure>`).join('')}</div>` : ''}
   <h2>Cures</h2><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(care[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
-  <div class="muted">${p.watered_on ? 'Regada el ' + nice(p.watered_on) : ''}</div><button id="water">Regada avui</button>
+  <div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div><button id="water">Regada avui</button>
   <details><summary class="btn">✎ Editar nom i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
@@ -175,6 +233,14 @@ function fitxa(p) {
   $('#file').onchange = async () => {
     try { const f = $('#file').files[0]; if (f) { await savePhoto(p.id, await shrink(f), $('#date').value); await route(); } } catch (e) { fail(e); }
   };
+  on('[data-cover]', 'click', (b) => update({ cover: b.dataset.cover }));
+  on('[data-gone]', 'click', async (b) => {
+    if (!confirm('Vols esborrar aquesta foto? No es pot desfer.')) return;
+    const photo = p.photos.find((f) => f.id === b.dataset.gone);
+    must(await db.from('photos').delete().eq('id', photo.id));
+    await db.storage.from('photos').remove([photo.path]);
+    await route();
+  });
   on('#water', 'click', () => update({ watered_on: today() }));
   on('#edit', 'click', () => {
     const species = $('#especies').value.trim();
