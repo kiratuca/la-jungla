@@ -34,6 +34,9 @@ async function load() {
     entries: entries.filter((n) => n.plant_id === p.id),
   }));
 }
+const CAT = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 3l5 4a10 10 0 0 1 6 0l5-4v10c0 4.4-3.6 8-8 8s-8-3.6-8-8z"/><g fill="#fff"><circle cx="9" cy="13" r="1.4"/><circle cx="15" cy="13" r="1.4"/><path d="M10.800 16h2.4L12 17.400z"/></g></svg>';
+const catText = { si: 'Tòxica per a gats', no: 'Apta per a gats' };
+const catBadge = (p) => { const t = window.catFor(p.species); return t ? `<span class="cat ${t}" role="img" aria-label="${catText[t]}">${CAT}</span>` : ''; };
 const last = (p) => p.photos.at(-1)?.url || 'icon.png';
 
 // Redueix la foto a 1400 px perquè ocupi poc.
@@ -76,8 +79,9 @@ function home(plants) {
   <div class="muted">${plants.length} plantes · <a href="#vacances">Mode vacances</a></div></div>
   <a class="btn dark plus" href="#nova" aria-label="Afegir planta">+</a></div>
   <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
+  <div class="row muted"><span class="cat si mini">${CAT}</span> Tòxica per a gats <span class="cat no mini">${CAT}</span> Apta</div>
   <div class="grid">${list.map((p, i) => `<a class="card ${i === 0 ? 'wide' : ''}" href="#p/${p.id}">
-  <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">
+  <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${catBadge(p)}
   <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
   <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
   on('[data-f]', 'click', (b) => { filter = b.dataset.f; home(plants); });
@@ -148,7 +152,8 @@ function fitxa(p) {
   const [first, now] = [p.photos[0], p.photos.at(-1)];
   const care = { ...window.careFor(p.species), ...p.care };
   draw(`${back}<img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}">
-  <div><h1>${esc(p.name)}</h1><div class="sci">${esc(p.species)}</div></div>
+  <div><h1>${esc(p.name)}</h1><div class="sci">${esc(p.species)}</div>
+  <div class="catline ${window.catFor(p.species)}">${CAT} ${catText[window.catFor(p.species)] || 'Gats: sense confirmar'}</div></div>
   ${p.photos.length > 1 ? `<h2>Evolució</h2><div class="compare"><img class="ph" src="${esc(now.url)}" alt="Ara"><div class="top" id="top" style="clip-path:inset(0 50% 0 0)"><img class="ph" src="${esc(first.url)}" alt="Abans"></div></div>
   <input type="range" id="range" value="50" aria-label="Comparar abans i ara" style="border:0;padding:0;accent-color:#141414">
   <div class="row between muted"><span>${nice(first.taken_on)}</span><span>${nice(now.taken_on)}</span></div>` : ''}
@@ -209,7 +214,7 @@ function vacances(plants) {
   <button id="send" class="dark">Enviar instruccions</button>`);
   on('#send', 'click', async () => {
     const text = [`Plantes de la Laura 🌿 ${nice($('#from').value)}${$('#to').value ? ' – ' + nice($('#to').value) : ''}`,
-      ...plants.map((p) => `• ${p.name} (${p.place}): ${app.querySelector(`[data-id="${p.id}"]`).value || 'sense instruccions'}`)].join('\n');
+      ...plants.map((p) => `• ${p.name} (${p.place}${window.catFor(p.species) === 'si' ? ', 🐈 tòxica per a gats' : ''}): ${app.querySelector(`[data-id="${p.id}"]`).value || 'sense instruccions'}`)].join('\n');
     if (navigator.share) await navigator.share({ text }).catch(() => {});
     else window.open('https://wa.me/?text=' + encodeURIComponent(text));
   });

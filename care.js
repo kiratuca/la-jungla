@@ -70,6 +70,16 @@
     const k = Object.keys(LIB).filter((k) => s === k || s.startsWith(k + ' ')).sort((a, b) => b.length - a.length)[0];
     return k ? LIB[k] : null;
   };
+  // Gats: 'si' tòxica, 'no' apta, '' sense confirmar.
+  const TOXIC = ['trichocereus', 'tradescantia', 'mentha', 'lavandula'];
+  const SAFE = ['aeonium', 'hoya', 'echeveria', 'sedum', 'ocimum', 'salvia rosmarinus', 'rosa'];
+  window.catFor = (species) => {
+    const s = (species || '').trim().toLowerCase();
+    const has = (list) => list.some((k) => s === k || s.startsWith(k + ' '));
+    const c = find(species)?.compte;
+    if (has(TOXIC) || c === si) return 'si';
+    return has(SAFE) || c === no ? 'no' : '';
+  };
   window.careFor = (species) => { const e = find(species); return e ? { llum: e.llum, reg: e.reg, compte: e.compte } : {}; };
   window.nameFor = (species) => find(species)?.nom || '';
 })();
