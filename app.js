@@ -155,7 +155,7 @@ function fitxa(p) {
   <h2>Cures</h2><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(care[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
   <div class="muted">${p.watered_on ? 'Regada el ' + nice(p.watered_on) : ''}</div><button id="water">Regada avui</button>
-  <details><summary class="muted">Editar planta i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+  <details><summary class="btn">✎ Editar nom i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
   <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
