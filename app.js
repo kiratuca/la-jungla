@@ -27,6 +27,7 @@ async function load() {
   ]).then((r) => r.map(must));
   const urls = {};
   if (photos.length) must(await db.storage.from('photos').createSignedUrls(photos.map((p) => p.path), 3600)).forEach((u) => (urls[u.path] = u.signedUrl));
+  plants.sort((a, b) => a.name.localeCompare(b.name, 'ca', { sensitivity: 'base' }));
   return plants.map((p) => ({
     ...p,
     photos: photos.filter((f) => f.plant_id === p.id).map((f) => ({ ...f, url: urls[f.path] || '' })),
