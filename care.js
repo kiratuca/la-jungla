@@ -1,33 +1,74 @@
-// Fitxes de cures generals. S'hi afegeixen espècies a mesura que la jungla creix.
+// Fitxes de cures generals i nom comú. La clau és el nom científic (gènere o espècie).
 (() => {
-  const f = (llum, reg, compte) => ({ llum, reg, compte });
-  const petsNo = 'Tòxica per a mascotes';
-  const petsOk = 'No tòxica per a mascotes';
-  window.CARE = {
-    'monstera': f('Indirecta i abundant', 'Quan els 2-3 cm de dalt estiguin secs', petsNo),
-    'epipremnum': f('Indirecta; tolera poca llum', 'Quan la terra de dalt sigui seca', petsNo),
-    'philodendron': f('Indirecta i abundant', 'Quan la terra de dalt sigui seca', petsNo),
-    'sansevieria': f('De poca a molta llum', 'Poc: només amb la terra ben seca', petsNo),
-    'dracaena trifasciata': f('De poca a molta llum', 'Poc: només amb la terra ben seca', petsNo),
-    'zamioculcas': f('Indirecta; tolera poca llum', 'Poc: només amb la terra ben seca', petsNo),
-    'spathiphyllum': f('Indirecta', 'Terra lleugerament humida', petsNo),
-    'chlorophytum': f('Indirecta i abundant', 'Quan la terra de dalt sigui seca', petsOk),
-    'calathea': f('Indirecta, sense sol directe', 'Terra lleugerament humida i ambient humit', petsOk),
-    'goeppertia': f('Indirecta, sense sol directe', 'Terra lleugerament humida i ambient humit', petsOk),
-    'pilea peperomioides': f('Indirecta i abundant', 'Quan la terra de dalt sigui seca', petsOk),
-    'ficus': f('Indirecta i abundant', 'Quan la terra de dalt sigui seca', petsNo),
-    'aloe': f('Molta llum, sol suau', 'Poc: amb la terra ben seca', petsNo),
-    'crassula': f('Molta llum', 'Poc: amb la terra ben seca', petsNo),
-    'echeveria': f('Sol i molta llum', 'Poc: amb la terra ben seca', ''),
-    'phalaenopsis': f('Indirecta i abundant', 'Quan el substrat sigui sec; sense entollar', petsOk),
-    'lavandula': f('Sol directe', 'Quan la terra estigui seca', 'Pot molestar les mascotes si la mengen'),
-    'pelargonium': f('Sol', 'Quan la terra de dalt sigui seca', petsNo),
-    'salvia rosmarinus': f('Sol directe', 'Quan la terra estigui seca', ''),
-    'ocimum': f('Molta llum i sol suau', 'Terra lleugerament humida', ''),
+  const si = 'Tòxica per a mascotes', no = 'No tòxica per a mascotes', fred = 'Protegir de les gelades';
+  const indi = 'Indirecta i abundant', sec = 'Quan la terra de dalt sigui seca', poc = 'Poc: només amb la terra ben seca',
+    humit = 'Terra lleugerament humida', sol = 'Sol i molta llum';
+  const f = (nom, llum, reg, compte = '') => ({ nom, llum, reg, compte });
+  const LIB = {
+    'monstera': f('Monstera', indi, 'Quan els 2-3 cm de dalt estiguin secs', si),
+    'epipremnum': f('Potos', 'Indirecta; tolera poca llum', sec, si),
+    'scindapsus': f('Potos platejat', indi, sec, si),
+    'philodendron': f('Filodendre', indi, sec, si),
+    'syngonium': f('Singoni', indi, sec, si),
+    'anthurium': f('Anturi', indi, humit, si),
+    'alocasia': f('Alocàsia', indi, humit, si),
+    'aglaonema': f('Aglaonema', 'Indirecta; tolera poca llum', sec, si),
+    'dieffenbachia': f('Difenbàquia', indi, sec, si),
+    'spathiphyllum': f('Espatifil·le', 'Indirecta', humit, si),
+    'zamioculcas': f('Zamioculca', 'Indirecta; tolera poca llum', poc, si),
+    'sansevieria': f('Sansevièria', 'De poca a molta llum', poc, si),
+    'dracaena trifasciata': f('Sansevièria', 'De poca a molta llum', poc, si),
+    'dracaena': f('Dracena', 'Indirecta', sec, si),
+    'yucca': f('Iuca', sol, poc, si),
+    'chlorophytum': f('Cinta', indi, sec, no),
+    'calathea': f('Calatea', 'Indirecta, sense sol directe', 'Terra humida i ambient humit', no),
+    'goeppertia': f('Calatea', 'Indirecta, sense sol directe', 'Terra humida i ambient humit', no),
+    'maranta': f('Maranta', 'Indirecta', humit, no),
+    'peperomia': f('Peperòmia', indi, sec, no),
+    'pilea peperomioides': f('Pilea', indi, sec, no),
+    'ficus': f('Ficus', indi, sec, si),
+    'schefflera': f('Cheflera', indi, sec, si),
+    'heptapleurum': f('Cheflera', indi, sec, si),
+    'tradescantia': f('Tradescàntia', indi, sec),
+    'hedera': f('Heura', 'Indirecta o ombra clara', sec, si),
+    'nephrolepis': f('Falguera', 'Indirecta', humit, no),
+    'asplenium': f('Falguera niu', 'Indirecta', humit, no),
+    'chamaedorea': f('Palmera de saló', 'Indirecta', humit, no),
+    'dypsis': f('Areca', indi, humit, no),
+    'hoya': f('Flor de cera', indi, sec),
+    'aloe': f('Àloe', 'Molta llum, sol suau', poc, si),
+    'aeonium': f('Aeoni', sol, 'Poc; a ple estiu, encara menys', fred),
+    'crassula': f('Arbre de jade', 'Molta llum', poc, si),
+    'echeveria': f('Echevèria', sol, poc, fred),
+    'sedum': f('Sedum', sol, poc),
+    'haworthia': f('Haworthia', indi, poc, no),
+    'haworthiopsis': f('Haworthia', indi, poc, no),
+    'kalanchoe': f('Kalanchoe', 'Molta llum', poc, si),
+    'curio': f('Planta rosari', 'Molta llum', poc, si),
+    'opuntia': f('Figuera de moro', 'Sol directe', poc),
+    'mammillaria': f('Cactus', 'Sol directe', poc),
+    'euphorbia': f('Eufòrbia', sol, poc, si),
+    'schlumbergera': f('Cactus de Nadal', indi, sec, no),
+    'phalaenopsis': f('Orquídia', indi, 'Quan el substrat sigui sec; sense entollar', no),
+    'lavandula': f('Espígol', 'Sol directe', 'Quan la terra estigui seca'),
+    'salvia rosmarinus': f('Romaní', 'Sol directe', 'Quan la terra estigui seca'),
+    'ocimum': f('Alfàbrega', 'Molta llum i sol suau', humit),
+    'mentha': f('Menta', 'Sol suau o mitja ombra', humit),
+    'pelargonium': f('Gerani', 'Sol', sec, si),
+    'hydrangea': f('Hortènsia', 'Mitja ombra', humit, si),
+    'bougainvillea': f('Buguenvíl·lia', 'Sol directe', sec, fred),
+    'citrus': f('Cítric', 'Sol directe', sec, fred),
+    'olea': f('Olivera', 'Sol directe', 'Quan la terra estigui seca'),
+    'rosa': f('Roser', 'Sol', sec),
+    'cyclamen': f('Ciclamen', indi, humit, si),
+    'euphorbia pulcherrima': f('Ponsètia', indi, sec, si),
   };
-  window.careFor = (species) => {
-    const s = (species || '').toLowerCase();
-    const k = Object.keys(window.CARE).find((k) => s === k || s.startsWith(k + ' '));
-    return k ? { ...window.CARE[k] } : {};
+  // L'entrada més específica guanya (espècie abans que gènere).
+  const find = (species) => {
+    const s = (species || '').trim().toLowerCase();
+    const k = Object.keys(LIB).filter((k) => s === k || s.startsWith(k + ' ')).sort((a, b) => b.length - a.length)[0];
+    return k ? LIB[k] : null;
   };
+  window.careFor = (species) => { const e = find(species); return e ? { llum: e.llum, reg: e.reg, compte: e.compte } : {}; };
+  window.nameFor = (species) => find(species)?.nom || '';
 })();

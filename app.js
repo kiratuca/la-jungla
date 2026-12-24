@@ -77,7 +77,7 @@ function home(plants) {
   <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
   <div class="grid">${list.map((p, i) => `<a class="card ${i === 0 ? 'wide' : ''}" href="#p/${p.id}">
   <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">
-  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="sci">${esc(p.species)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
+  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
   <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
   on('[data-f]', 'click', (b) => { filter = b.dataset.f; home(plants); });
   on('#out', 'click', async () => { await db.auth.signOut(); login(); });
@@ -97,16 +97,19 @@ function home(plants) {
 }
 
 function nova() {
-  let blob = null, species = '', place = 'interior';
+  let blob = null, species = '', place = 'interior', common = '', typed = false;
+  // El nom comú s'omple sol fins que l'escrius tu.
+  const suggest = () => { if (!typed) $('#name').value = window.nameFor(species) || common; };
   draw(`${back}<h1>Nova planta</h1>
-  <label>Foto<input id="file" type="file" accept="image/*"></label>
+  <label class="btn filebtn">Triar o fer una foto<input id="file" type="file" accept="image/*"></label>
   <img id="prev" class="ph" hidden alt="">
   <div id="opts" style="display:flex;flex-direction:column;gap:8px"></div>
   <label>Espècie (pots corregir-la)<input id="species" placeholder="Nom científic"></label>
-  <label>Com li dius?<input id="name"></label>
+  <label>Nom comú<input id="name" placeholder="Potos, monstera…"></label>
   <div class="grid"><button data-place="interior" class="dark">Interior</button><button data-place="exterior">Exterior</button></div>
   <button id="save" class="dark">Desar a la jungla</button>`);
-  $('#species').oninput = () => (species = $('#species').value.trim());
+  $('#species').oninput = () => { species = $('#species').value.trim(); common = ''; suggest(); };
+  $('#name').oninput = () => (typed = $('#name').value.trim() !== '');
   $('#file').onchange = async () => {
     try {
       const file = $('#file').files[0];
@@ -121,16 +124,16 @@ function nova() {
       if (error || !data.results?.length) { $('#opts').innerHTML = '<div class="muted">No l\'he pogut identificar. Pots escriure l\'espècie o deixar-ho en blanc.</div>'; return; }
       $('#opts').innerHTML = '<strong>Quina és?</strong>' + data.results.map((r, i) => `<button data-i="${i}" class="row between" style="border-radius:14px"><span class="sci">${esc(r.species)}</span><span class="muted">${esc(r.score)} %</span></button>`).join('');
       on('[data-i]', 'click', (b) => {
-        species = data.results[b.dataset.i].species;
+        ({ species, common = '' } = data.results[b.dataset.i]);
         $('#species').value = species;
+        suggest();
         app.querySelectorAll('[data-i]').forEach((x) => (x.style.border = x === b ? '2px solid #141414' : ''));
       });
     } catch (e) { fail(e); }
   };
   on('[data-place]', 'click', (b) => { place = b.dataset.place; app.querySelectorAll('[data-place]').forEach((x) => x.classList.toggle('dark', x === b)); });
   on('#save', 'click', async () => {
-    const name = $('#name').value.trim();
-    if (!name) return alert('Posa-li un nom.');
+    const name = $('#name').value.trim() || window.nameFor(species) || species || 'Planta';
     const plant = must(await db.from('plants').insert({ name, species, place, care: window.careFor(species) }).select().single());
     if (blob) {
       try { await savePhoto(plant.id, blob); }
@@ -148,12 +151,12 @@ function fitxa(p) {
   ${p.photos.length > 1 ? `<h2>Evolució</h2><div class="compare"><img class="ph" src="${esc(now.url)}" alt="Ara"><div class="top" id="top" style="clip-path:inset(0 50% 0 0)"><img class="ph" src="${esc(first.url)}" alt="Abans"></div></div>
   <input type="range" id="range" value="50" aria-label="Comparar abans i ara" style="border:0;padding:0;accent-color:#141414">
   <div class="row between muted"><span>${nice(first.taken_on)}</span><span>${nice(now.taken_on)}</span></div>` : ''}
-  <div class="grid"><label>Data de la foto<input type="date" id="date" value="${today()}"></label><label>Afegir foto<input type="file" id="file" accept="image/*"></label></div>
+  <label>Data de la foto<input type="date" id="date" value="${today()}"></label><label class="btn filebtn">Afegir foto<input type="file" id="file" accept="image/*"></label>
   <h2>Cures</h2><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(care[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
   <div class="muted">${p.watered_on ? 'Regada el ' + nice(p.watered_on) : ''}</div><button id="water">Regada avui</button>
   <details><summary class="muted">Editar planta i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-  <label>Nom<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
+  <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
   <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
   <button id="edit" class="dark">Desar canvis</button><button id="del" style="color:#a11">Esborrar planta</button></div></details>
@@ -171,7 +174,9 @@ function fitxa(p) {
     const species = $('#especies').value.trim();
     // Si canvia l'espècie, es torna a la fitxa d'aquella espècie.
     const newCare = species !== p.species ? window.careFor(species) : { llum: $('#llum').value, reg: $('#reg').value, compte: $('#compte').value };
-    return update({ name: $('#ename').value.trim() || p.name, species, place: $('#eplace').value, care: newCare });
+    const typedName = $('#ename').value.trim();
+    const name = (typedName === p.name && species !== p.species && window.nameFor(species)) || typedName || p.name;
+    return update({ name, species, place: $('#eplace').value, care: newCare });
   });
   on('#note', 'click', async () => {
     must(await db.from('entries').insert({ plant_id: p.id, kind: $('#kind').value, body: $('#body').value.trim(), happened_on: $('#when').value || today() }));
