@@ -7,8 +7,7 @@ const nice = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('ca', { day: 
 const must = ({ data, error }) => { if (error) throw error; return data; };
 const back = '<a href="#" class="back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg>La jungla</a>';
 let rooms = [];
-let filter = 'totes', query = '', picking = false;
-const picked = new Set();
+let filter = 'totes', query = '';
 const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const days = (d) => Math.round((new Date(today() + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
 // En aigua no es rega: es canvia l'aigua.
@@ -36,12 +35,6 @@ const every = (p, date) => {
 };
 const due = (p) => !!(p.watered_on && every(p) && days(p.watered_on) >= every(p));
 const rained = (p) => p.place === 'exterior' && !p.in_water && forecast?.rain >= 8;
-const status = (p) => {
-  if (!due(p)) return `<div class="muted">${watered(p)}</div>`;
-  if (rained(p)) return '<div class="muted">Ha plogut: mira la terra</div>';
-  return `<div class="due">💧 ${p.in_water ? "Toca canviar l'aigua" : 'Toca regar'} · ${days(p.watered_on)} dies</div>`;
-};
-
 // Línia de la targeta: lloc i estat del reg.
 function meta(p) {
   const where = p.room || (p.place === 'interior' ? 'Interior' : 'Exterior');
@@ -73,9 +66,10 @@ function weather() {
   if (!box) return;
   if (!forecast) { box.textContent = 'Ara no puc consultar el temps.'; return; }
   const { min, max } = forecast;
-  const warn = [min <= 3 && `❄️ Fred a la vista (${min}°): protegeix les d'exterior.`, max >= 32 && `☀️ Calor forta (${max}°): vigila el reg i el sol de les d'exterior.`].filter(Boolean);
-  box.hidden = !warn.length;
-  box.className = 'box alert';
+  const warn = [min <= 3 && `Fred a la vista (${min}°): protegeix les d'exterior.`, max >= 32 && `Calor forta (${max}°): vigila el reg i el sol de les d'exterior.`].filter(Boolean);
+  // A l'inici només surt si hi ha alerta; a Reg, sempre.
+  box.hidden = !warn.length && !box.dataset.always;
+  box.className = warn.length ? 'box alert' : 'box';
   box.textContent = warn.join(' ') || `Sabadell, pròxims 3 dies: ${min}° a ${max}°. Cap alerta per a les d'exterior.`;
 }
 
@@ -88,6 +82,11 @@ const I = {
   drop: icon('<path d="M12 3.5c3.2 4.1 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.8-6.9 6-11Z"/>'),
   next: icon('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
   bag: icon('<rect x="3.5" y="8" width="17" height="12" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M3.5 13.5h17"/>'),
+  check: icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  leaf: icon('<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19c3-5 6-7 9-9"/>'),
+  camera: icon('<path d="M4 8h3l1.5-2.5h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>'),
+  download: icon('<path d="M12 4v11m-5-4.5 5 5 5-5M5 20h14"/>'),
+  exit: icon('<path d="M14 4H5v16h9M10 12h11m-4-4 4 4-4 4"/>'),
   dots: icon('<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>'),
 };
 const MARK = '<img class="mark" src="icon-180-v2.png" alt="">';
@@ -144,9 +143,6 @@ async function load() {
     entries: entries.filter((n) => n.plant_id === p.id),
   }));
 }
-const CAT = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 3l5 4a10 10 0 0 1 6 0l5-4v10c0 4.4-3.6 8-8 8s-8-3.6-8-8z"/><g fill="#fff"><circle cx="9" cy="13" r="1.4"/><circle cx="15" cy="13" r="1.4"/><path d="M10.800 16h2.4L12 17.400z"/></g></svg>';
-const catText = { si: 'Tòxica per a gats', no: 'Apta per a gats' };
-const catBadge = (p) => { const t = window.catFor(p.species); return t ? `<span class="cat ${t}" role="img" aria-label="${catText[t]}">${CAT}</span>` : ''; };
 const last = (p) => (p.photos.find((f) => f.id === p.cover) || p.studio || p.photos.at(-1))?.url || 'icon.png';
 
 // Redueix la foto a 1400 px perquè ocupi poc.
@@ -259,40 +255,77 @@ function home(plants, archived = dead) {
   $('#search').oninput = (e) => { query = e.target.value; search(); };
   search();
   weather();
-  const redraw = () => { const y = window.scrollY; home(plants); window.scrollTo(0, y); };
-  const count = () => { if (picking) { $('#apply').textContent = `Regades avui (${picked.size})`; $('#apply').disabled = !picked.size; } };
-  count();
-  on('#pick', 'click', () => { picking = true; redraw(); });
-  on('#cancel', 'click', () => { picking = false; picked.clear(); redraw(); });
-  on('#all', 'click', () => { cards.filter((c) => !c.hidden).forEach((c) => { picked.add(c.dataset.id); c.classList.add('picked'); }); count(); });
+  on('[data-f]', 'click', (b) => { filter = b.dataset.f; home(plants); });
+}
+
+// Reg: què toca, què ve després i marcar-ne unes quantes de cop.
+function reg(plants) {
+  const left = (p) => every(p) - days(p.watered_on);
+  const known = plants.filter((p) => p.watered_on && every(p));
+  const thirsty = known.filter(due);
+  const later = known.filter((p) => !due(p)).sort((a, b) => left(a) - left(b));
+  const rest = plants.filter((p) => !known.includes(p));
+  const picked = new Set(thirsty.filter((p) => !rained(p)).map((p) => p.id));
+  const ago = (p) => { const n = days(p.watered_on); return n <= 0 ? 'avui' : n === 1 ? 'ahir' : `fa ${n} dies`; };
+  const info = (p) => {
+    if (!p.watered_on) return p.in_water ? 'En aigua' : 'Sense reg apuntat';
+    const done = `${p.in_water ? 'aigua' : 'regada'} ${ago(p)}`;
+    if (!every(p)) return done;
+    if (due(p)) return rained(p) ? 'Ha plogut: mira la terra' : done;
+    return `${left(p) === 1 ? 'toca demà' : `toca d'aquí a ${left(p)} dies`} · ${done}`;
+  };
+  const row = (p) => `<button class="pick" data-id="${p.id}" aria-pressed="${picked.has(p.id)}"><img class="thumb" src="${esc(last(p))}" alt="" loading="lazy">
+  <span><strong>${esc(p.name)}</strong><span class="muted">${esc([p.room, info(p)].filter(Boolean).join(' · '))}</span></span><i>${I.check}</i></button>`;
+  const group = (title, list) => (list.length ? `<div class="group"><h2 class="label">${title}</h2>${list.map(row).join('')}</div>` : '');
+  draw(`<div class="narrow"><div><h1>Reg</h1><div class="muted">${thirsty.length ? `Avui en toquen ${thirsty.length}` : 'Avui no en toca cap'}</div></div>
+  <div id="weather" data-always="1">Mirant el temps…</div>
+  ${plants.length ? '' : `<div class="empty">${MARK}<p class="muted">Encara no hi ha cap planta.</p></div>`}
+  ${group('Avui toca', thirsty)}${group('Properes', later)}${group('Sense apuntar', rest)}
+  ${plants.length ? '<button id="all" class="plain">Seleccionar-les totes</button><button id="apply" class="dark apply"></button>' : ''}</div>`);
+  weather();
+  const paint = () => {
+    app.querySelectorAll('.pick').forEach((b) => b.setAttribute('aria-pressed', picked.has(b.dataset.id)));
+    if (!$('#apply')) return;
+    $('#apply').textContent = picked.size ? `Regades avui (${picked.size})` : 'Toca les que hagis regat';
+    $('#apply').disabled = !picked.size;
+    $('#all').textContent = picked.size === plants.length ? 'No en seleccionis cap' : 'Seleccionar-les totes';
+  };
+  paint();
+  app.querySelectorAll('.pick').forEach((b) => (b.onclick = () => { if (!picked.delete(b.dataset.id)) picked.add(b.dataset.id); paint(); }));
+  if ($('#all')) $('#all').onclick = () => {
+    if (picked.size === plants.length) picked.clear(); else plants.forEach((p) => picked.add(p.id));
+    paint();
+  };
   on('#apply', 'click', async () => {
     for (const id of picked) must(await db.from('plants').update({ watered_on: today() }).eq('id', id));
-    picking = false;
-    picked.clear();
     await route();
   });
-  if (picking) cards.forEach((c) => (c.onclick = (e) => {
-    e.preventDefault();
-    const { id } = c.dataset;
-    if (!picked.delete(id)) picked.add(id);
-    c.classList.toggle('picked', picked.has(id));
-    count();
-  }));
-  on('[data-f]', 'click', (b) => { filter = b.dataset.f; picked.clear(); home(plants); });
+}
+
+async function backup(all) {
+  const copy = await Promise.all(all.map(async (p) => ({ ...p, photos: await Promise.all([...p.photos, ...(p.studio ? [p.studio] : [])].map(async (f) => {
+    const res = await fetch(f.url);
+    if (!res.ok) throw new Error("No he pogut baixar una foto; la còpia no s'ha fet");
+    const blob = await res.blob();
+    const image = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+    return { taken_on: f.taken_on, studio: f.studio, image };
+  })) })));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(copy)], { type: 'application/json' }));
+  a.download = `jungla-${today()}.json`;
+  a.click();
+}
+
+function mes(all) {
+  const dead = all.filter((p) => p.archived_on).length;
+  const item = (ico, title, sub, attr) => `<${attr.startsWith('href') ? 'a' : 'button'} class="item" ${attr}>${ico}<span><strong>${title}</strong><span class="muted">${sub}</span></span>${I.next}</${attr.startsWith('href') ? 'a' : 'button'}>`;
+  draw(`<div class="narrow"><h1>Més</h1><div class="list">
+  ${item(I.leaf, 'Cementiri', !dead ? 'Cap planta' : dead === 1 ? '1 planta' : `${dead} plantes`, 'href="#cementiri"')}
+  ${item(I.camera, "Importar fotos d'estudi", 'Moltes de cop', 'href="#importar"')}
+  ${item(I.download, 'Còpia de seguretat', 'Baixa les dades i les fotos', 'id="backup"')}
+  ${item(I.exit, 'Sortir', 'Tanca la sessió en aquest aparell', 'id="out"')}</div></div>`);
+  on('#backup', 'click', () => backup(all));
   on('#out', 'click', async () => { await db.auth.signOut(); login(); });
-  on('#backup', 'click', async () => {
-    const copy = await Promise.all([...plants, ...dead].map(async (p) => ({ ...p, photos: await Promise.all([...p.photos, ...(p.studio ? [p.studio] : [])].map(async (f) => {
-      const res = await fetch(f.url);
-      if (!res.ok) throw new Error("No he pogut baixar una foto; la còpia no s'ha fet");
-      const blob = await res.blob();
-      const image = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
-      return { taken_on: f.taken_on, studio: f.studio, image };
-    })) })));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(copy)], { type: 'application/json' }));
-    a.download = `jungla-${today()}.json`;
-    a.click();
-  });
 }
 
 function nova() {
@@ -512,6 +545,8 @@ async function route() {
     const [all] = await Promise.all([load(), getForecast()]);
     const plants = all.filter((p) => !p.archived_on);
     rooms = [...new Set(all.map((p) => p.room).filter(Boolean))].sort();
+    if (h === 'reg') return reg(plants);
+    if (h === 'mes') return mes(all);
     if (h === 'cementiri') return cementiri(all.filter((p) => p.archived_on));
     if (h === 'vacances') return vacances(plants);
     if (h === 'importar') return importar(plants);

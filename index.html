@@ -116,6 +116,20 @@ dialog::backdrop{background:rgba(10,58,44,.45)}
 @media (min-width:900px){main>.hero,main>.title,main>.band,main>.facts,main>.row,main>.head,main>.strip,main>.compare,main>.note,main>details,main>button,main>h2,main>.box,main>input,main>label{width:100%;max-width:640px;margin-left:auto;margin-right:auto}.facts{grid-template-columns:repeat(4,minmax(0,1fr))}.facts>div:nth-child(odd){border-left:1px solid var(--line);padding-left:16px}.facts>div:first-child{border-left:0;padding-left:0}}
 [hidden]{display:none!important}
 @media (min-width:900px){main>.hero{max-width:420px}}
+/* Reg i Més */
+.narrow{display:flex;flex-direction:column;gap:24px;width:100%;max-width:640px;margin:0 auto}
+.group{display:flex;flex-direction:column}
+h2.label{font:600 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 4px}
+button.pick,.item{display:flex;align-items:center;justify-content:flex-start;gap:16px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:12px 0;min-height:64px;color:var(--green);text-decoration:none;font:400 15px Inter,sans-serif;cursor:pointer}
+.pick>span,.item>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pick strong,.item strong{font:500 18px var(--serif)}
+.pick i{width:28px;height:28px;flex:none;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:transparent}
+.pick i svg{width:18px;height:18px}
+.pick[aria-pressed=true] i{background:var(--green);border-color:var(--green);color:var(--cream)}
+.apply{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));min-height:52px}
+.apply:disabled{background:var(--sage);border-color:var(--line);color:var(--muted)}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:32px 0;text-align:center}
+@media (min-width:900px){.apply{bottom:16px}}
 </style>
 </head>
 <body>
