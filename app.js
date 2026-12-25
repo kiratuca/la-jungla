@@ -37,7 +37,20 @@ async function weather() {
   }
 }
 
-const draw = (html) => { app.innerHTML = html; window.scrollTo(0, 0); };
+// Recorda on eres a cada pantalla: en tornar a la llista no puja a dalt.
+history.scrollRestoration = 'manual';
+const positions = {};
+let shown = null;
+window.addEventListener('scroll', () => { if (shown !== null) positions[shown] = window.scrollY; }, { passive: true });
+window.addEventListener('hashchange', () => (shown = null));
+const draw = (html) => {
+  const key = location.hash.slice(1);
+  const keep = key === '' || key === 'cementiri' || key === shown;
+  const y = keep ? positions[key] || 0 : 0;
+  app.innerHTML = html;
+  window.scrollTo(0, y);
+  shown = key;
+};
 const fail = (e) => alert('Alguna cosa ha fallat: ' + (e.message || e));
 // Evita dobles clics i mostra els errors.
 const on = (sel, ev, fn) => app.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, async (e) => {
