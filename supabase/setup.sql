@@ -64,3 +64,6 @@ alter table public.plants add column if not exists archived_on date;
 alter table public.plants add column if not exists water_summer int check (water_summer between 1 and 120), add column if not exists water_winter int check (water_winter between 1 and 120);
 create or replace function public.ping() returns timestamptz language sql stable set search_path = '' as $$ select now() $$;
 grant execute on function public.ping() to anon;
+
+-- Lloc de casa
+alter table public.plants add column if not exists room text not null default '';

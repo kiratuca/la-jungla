@@ -5,7 +5,8 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => new Date().toLocaleDateString('sv');
 const nice = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const must = ({ data, error }) => { if (error) throw error; return data; };
-const back = '<a href="#" class="muted" style="min-height:32px;text-decoration:none">← La jungla</a>';
+const back = '<a href="#" class="back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg>La jungla</a>';
+let rooms = [];
 let filter = 'totes', query = '', picking = false;
 const picked = new Set();
 const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -83,6 +84,7 @@ const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none"
 const I = {
   plus: icon('<path d="M12 5v14M5 12h14"/>'),
   search: icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
+  close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
   drop: icon('<path d="M12 3.5c3.2 4.1 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.8-6.9 6-11Z"/>'),
   next: icon('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
   bag: icon('<rect x="3.5" y="8" width="17" height="12" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M3.5 13.5h17"/>'),
@@ -340,52 +342,105 @@ function nova() {
   });
 }
 
+// Franja de reg del detall: què passa ara i quan toca la propera.
+function waterBand(p) {
+  const t = every(p);
+  const day = (d) => new Date(d + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'long' });
+  const of = (d) => { const x = day(d); return /^(1|11) /.test(x) ? `a l'${x}` : `al ${x}`; };
+  let title = watered(p), sub = 'Apunta el primer reg per saber quan toca';
+  if (p.watered_on && t) {
+    const next = new Date(p.watered_on + 'T12:00');
+    next.setDate(next.getDate() + t);
+    const iso = next.toLocaleDateString('sv');
+    sub = rained(p) && due(p) ? 'Ha plogut: mira la terra abans' : due(p) ? `Li tocava cap ${of(iso)}` : `La propera, cap ${of(iso)}`;
+    if (due(p)) title = p.in_water ? "Toca canviar l'aigua" : 'Toca regar';
+  }
+  return `<section class="band">${I.drop}<div><h2>${title}</h2><div>${sub}</div></div>${p.archived_on ? '' : `<button id="water">${p.in_water ? 'Canviada' : 'Regar'}</button>`}</section>`;
+}
+
 function fitxa(p) {
   const [first, now] = [p.photos[0], p.photos.at(-1)];
   const care = { ...window.careFor(p.species), ...p.care }; // en terra
-  draw(`${back}${p.archived_on ? `<div class="box">Al cementiri des del ${nice(p.archived_on)}<button id="revive">Tornar a la jungla</button></div>` : ''}<img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}">
-  <div><h1>${esc(p.name)}</h1><div class="sci">${esc(p.species)}</div>
-  <div class="catline ${window.catFor(p.species)}">${CAT} ${catText[window.catFor(p.species)] || 'Gats: sense confirmar'}</div></div>
-  ${p.studio && now ? `<h2>Foto real</h2><img class="ph" src="${esc(now.url)}" alt="Foto real de ${esc(p.name)}">` : ''}
+  const cover = last(p);
+  const shots = [...[...p.photos].reverse(), ...(p.studio ? [p.studio] : [])];
+  const tox = window.catFor(p.species);
+  const where = p.place === 'interior' ? 'Interior' : 'Exterior';
+  const days0 = window.daysFor(p.species) || [];
+  draw(`<div class="row between">${back}<button id="openedit" class="plain">Editar</button></div>
+  ${p.archived_on ? `<div class="box row between">Al cementiri des del ${nice(p.archived_on)}<button id="revive">Recuperar</button></div>` : ''}
+  <div class="hero"><img class="ph" src="${esc(cover)}" alt="${esc(p.name)}">${tox === 'si' ? '<span class="badge toxic">Tòxica</span>' : tox ? '' : '<span class="badge">Sense confirmar</span>'}</div>
+  <div class="title"><div><h1>${esc(p.name)}</h1><div class="sci big">${esc(p.species)}</div></div>
+  <div class="where">${p.room ? `<strong>${esc(p.room)}</strong>` : ''}<span>${where}</span></div></div>
+  ${waterBand(p)}
+  <dl class="facts">${[['Llum', careOf(p).llum], ['Reg', careOf(p).reg], ['Compte', careOf(p).compte], ['Lloc', p.room ? `${p.room} · ${where}` : where]].map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v || 'Sense dades')}</dd></div>`).join('')}</dl>
+  <div class="row"><button data-water="" class="${p.in_water ? '' : 'dark'}">En terra</button><button data-water="1" class="${p.in_water ? 'dark' : ''}">En aigua</button></div>
+
+  <div class="row between head"><h2>Historial</h2><label class="plain filebtn">Afegir foto<input type="file" id="file" accept="image/*"></label></div>
+  <div class="strip">${shots.map((f) => `<figure><button class="shot" data-open="${f.id}" aria-label="Opcions de la foto del ${nice(f.taken_on)}"><img src="${esc(f.url)}" alt=""><span>${I.dots}</span></button>
+  <figcaption class="muted">${f.studio ? 'Estudi' : nice(f.taken_on) + ' · real'}${f.url === cover ? ' · portada' : ''}</figcaption></figure>`).join('')}
+  <figure><label class="addshot filebtn">${I.plus}<span>Foto real</span><input type="file" id="file2" accept="image/*"></label></figure></div>
+  ${p.studio ? '' : '<label class="btn filebtn">Pujar foto d\'estudi<input type="file" id="studio" accept="image/*"></label>'}
+
   ${p.photos.length > 1 ? `<h2>Evolució</h2><div class="compare"><img class="ph" src="${esc(now.url)}" alt="Ara"><div class="top" id="top" style="clip-path:inset(0 50% 0 0)"><img class="ph" src="${esc(first.url)}" alt="Abans"></div></div>
-  <input type="range" id="range" value="50" aria-label="Comparar abans i ara" style="border:0;padding:0;accent-color:#141414">
+  <input type="range" id="range" value="50" aria-label="Comparar abans i ara" style="border:0;padding:0;accent-color:var(--green)">
   <div class="row between muted"><span>${nice(first.taken_on)}</span><span>${nice(now.taken_on)}</span></div>` : ''}
-  <label>Data de la foto<input type="date" id="date" value="${today()}"></label><label class="btn filebtn">Afegir foto<input type="file" id="file" accept="image/*"></label>
-  <label class="btn filebtn">${p.studio ? 'Canviar' : 'Pujar'} foto d'estudi<input type="file" id="studio" accept="image/*"></label>
-  ${p.photos.length || p.studio ? `<h2>Fotos</h2><div class="strip">${p.studio ? `<figure><img src="${esc(p.studio.url)}" alt="Foto d'estudi"><figcaption class="muted">D'estudi</figcaption>
-  <button data-studio class="${p.studio.url === last(p) ? 'dark' : ''}">${p.studio.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${p.studio.id}" style="color:#a11">Esborrar</button></figure>` : ''}${p.photos.map((f) => `<figure><img src="${esc(f.url)}" alt="Foto del ${nice(f.taken_on)}"><figcaption class="muted">${nice(f.taken_on)}</figcaption>
-  <button data-cover="${f.id}" class="${f.url === last(p) ? 'dark' : ''}">${f.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${f.id}" style="color:#a11">Esborrar</button></figure>`).join('')}</div>` : ''}
-  <h2>Cures</h2><div class="grid"><button data-water="" class="${p.in_water ? '' : 'dark'}">En terra</button><button data-water="1" class="${p.in_water ? 'dark' : ''}">En aigua</button></div><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(careOf(p)[k] || 'Sense dades')}</div></div>`).join('')}
-  <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
-  ${p.in_water || !every(p) ? '' : `<div class="muted">Reg orientatiu: cada ${p.water_summer ?? window.daysFor(p.species)?.[0] ?? '?'} dies d'abril a setembre i cada ${p.water_winter ?? window.daysFor(p.species)?.[1] ?? '?'} d'octubre a març. Mira la terra abans.</div>`}
-  ${due(p) ? status(p) : ''}<div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div>${p.archived_on ? '' : `<button id="water">${p.in_water ? 'Aigua canviada avui' : 'Regada avui'}</button>`}
-  <details><summary class="btn">✎ Editar nom i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+
+  <h2 class="head">Apunts</h2>
+  ${p.entries.map((n) => `<div class="note"><div class="row between"><span class="muted">${nice(n.happened_on)} · ${esc(n.kind)}</span><button data-n="${n.id}" aria-label="Esborrar apunt" class="plain">${I.close}</button></div>${esc(n.body)}</div>`).join('')}
+  <details><summary class="btn">Nou apunt</summary><div class="stack">
+  <select id="kind" aria-label="Tipus d'apunt"><option>Nota</option><option>Trasplantament</option><option>Adob</option><option>Poda</option></select>
+  <input type="date" id="when" value="${today()}" aria-label="Data de l'apunt"><textarea id="body" rows="2" placeholder="Què ha passat?" aria-label="Text de l'apunt"></textarea><button id="note" class="dark">Desar l'apunt</button></div></details>
+
+  <button id="doubt">Tinc un dubte</button>
+  ${p.archived_on ? '' : '<button id="archive" class="plain">Ja no la tinc</button>'}
+
+  <dialog id="viewer"><div class="stack"><div class="row between"><h2>Foto</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
+  <img id="big" class="ph" alt="Foto ampliada">
+  <label id="datebox">Data de la foto<input type="date" id="pdate"></label>
+  <button id="mkcover" class="dark">Fer portada</button>
+  <label id="restudio" class="btn filebtn">Canviar la foto d'estudi<input type="file" id="studio2" accept="image/*"></label>
+  <button id="gone" class="plain">Eliminar foto</button></div></dialog>
+
+  <dialog id="editor"><div class="stack"><div class="row between"><h2>Editar</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
-  <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
+  <label>Lloc de casa<input id="room" list="rooms" value="${esc(p.room)}" placeholder="Menjador, balcó…"><datalist id="rooms">${rooms.map((r) => `<option value="${esc(r)}">`).join('')}</datalist></label>
+  <label>Interior o exterior<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
   <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg (en terra)<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
-  <div class="grid"><label>Estiu: cada (dies)<input id="wsum" type="number" inputmode="numeric" min="1" max="120" value="${p.water_summer ?? window.daysFor(p.species)?.[0] ?? ''}"></label>
-  <label>Hivern: cada (dies)<input id="wwin" type="number" inputmode="numeric" min="1" max="120" value="${p.water_winter ?? window.daysFor(p.species)?.[1] ?? ''}"></label></div>
-  <button id="edit" class="dark">Desar canvis</button><button id="del" style="color:#a11">Esborrar planta</button></div></details>
-  <h2>Apunts</h2><select id="kind"><option>Nota</option><option>Trasplantament</option><option>Adob</option><option>Poda</option></select>
-  <input type="date" id="when" value="${today()}" aria-label="Data de l'apunt"><textarea id="body" rows="2" placeholder="Què ha passat?" aria-label="Text de l'apunt"></textarea><button id="note">+ Nou apunt</button>
-  ${p.entries.map((n) => `<div class="box"><div class="row between"><span class="muted">${nice(n.happened_on)} · ${esc(n.kind)}</span><button data-n="${n.id}" aria-label="Esborrar apunt" style="border:0">✕</button></div>${esc(n.body)}</div>`).join('')}
-  <button id="doubt" class="dark">Tinc un dubte</button>
-  ${p.archived_on ? '' : '<button id="archive">Ja no la tinc</button>'}`);
+  <div class="grid"><label>Estiu: cada (dies)<input id="wsum" type="number" inputmode="numeric" min="1" max="120" value="${p.water_summer ?? days0[0] ?? ''}"></label>
+  <label>Hivern: cada (dies)<input id="wwin" type="number" inputmode="numeric" min="1" max="120" value="${p.water_winter ?? days0[1] ?? ''}"></label></div>
+  <button id="edit" class="dark">Desar canvis</button><button id="del" class="plain">Esborrar planta</button></div></dialog>`);
+
+  let open = null;
+  const viewer = $('#viewer');
+  on('#openedit', 'click', () => $('#editor').showModal());
+  on('[data-close]', 'click', (b) => b.closest('dialog').close());
+  on('[data-open]', 'click', (b) => {
+    open = shots.find((f) => f.id === b.dataset.open);
+    $('#big').src = open.url;
+    $('#pdate').value = open.taken_on;
+    $('#datebox').hidden = !!open.studio;
+    $('#restudio').hidden = !open.studio;
+    $('#mkcover').hidden = open.url === cover;
+    viewer.showModal();
+  });
+  $('#pdate').onchange = async () => {
+    try { if ($('#pdate').value) { must(await db.from('photos').update({ taken_on: $('#pdate').value }).eq('id', open.id)); await route(); } } catch (e) { fail(e); }
+  };
   if ($('#range')) $('#range').oninput = (e) => ($('#top').style.clipPath = `inset(0 ${100 - e.target.value}% 0 0)`);
   const update = async (values) => { must(await db.from('plants').update(values).eq('id', p.id)); await route(); };
-  $('#file').onchange = async () => {
-    try { const f = $('#file').files[0]; if (f) { await savePhoto(p.id, await shrink(f), $('#date').value); await route(); } } catch (e) { fail(e); }
+  const pick = (sel, fn) => {
+    const el = $(sel);
+    if (el) el.onchange = async () => { try { if (el.files[0]) { await fn(el.files[0]); await route(); } } catch (e) { fail(e); } };
   };
-  $('#studio').onchange = async () => {
-    try { const f = $('#studio').files[0]; if (f) { await saveStudio(p, f); await route(); } } catch (e) { fail(e); }
-  };
-  on('[data-studio]', 'click', () => update({ cover: null }));
-  on('[data-cover]', 'click', (b) => update({ cover: b.dataset.cover }));
-  on('[data-gone]', 'click', async (b) => {
-    if (!confirm('Vols esborrar aquesta foto? No es pot desfer.')) return;
-    const photo = [...p.photos, p.studio].find((f) => f?.id === b.dataset.gone);
-    must(await db.from('photos').delete().eq('id', photo.id));
-    await db.storage.from('photos').remove([photo.path]);
+  pick('#file', async (f) => savePhoto(p.id, await shrink(f)));
+  pick('#file2', async (f) => savePhoto(p.id, await shrink(f)));
+  pick('#studio', (f) => saveStudio(p, f));
+  pick('#studio2', (f) => saveStudio(p, f));
+  on('#mkcover', 'click', () => update({ cover: open.studio ? null : open.id }));
+  on('#gone', 'click', async () => {
+    if (!confirm('Vols eliminar aquesta foto? No es pot desfer.')) return;
+    must(await db.from('photos').delete().eq('id', open.id));
+    await db.storage.from('photos').remove([open.path]);
     await route();
   });
   on('#archive', 'click', async () => {
@@ -409,7 +464,7 @@ function fitxa(p) {
       const n = Math.min(120, Math.round(Number($(sel).value)));
       return species !== p.species || !(n >= 1) || n === window.daysFor(species)?.[i] ? null : n;
     };
-    return update({ name, species, place: $('#eplace').value, care: newCare, water_summer: interval('#wsum', 0), water_winter: interval('#wwin', 1) });
+    return update({ name, species, room: $('#room').value.trim(), place: $('#eplace').value, care: newCare, water_summer: interval('#wsum', 0), water_winter: interval('#wwin', 1) });
   });
   on('#note', 'click', async () => {
     must(await db.from('entries').insert({ plant_id: p.id, kind: $('#kind').value, body: $('#body').value.trim(), happened_on: $('#when').value || today() }));
@@ -456,6 +511,7 @@ async function route() {
     if (h === 'nova') return nova();
     const [all] = await Promise.all([load(), getForecast()]);
     const plants = all.filter((p) => !p.archived_on);
+    rooms = [...new Set(all.map((p) => p.room).filter(Boolean))].sort();
     if (h === 'cementiri') return cementiri(all.filter((p) => p.archived_on));
     if (h === 'vacances') return vacances(plants);
     if (h === 'importar') return importar(plants);
