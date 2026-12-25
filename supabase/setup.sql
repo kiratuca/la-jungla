@@ -56,3 +56,6 @@ alter table public.plants add column if not exists cover uuid references public.
 
 -- Foto d'estudi separada de les reals
 alter table public.photos add column if not exists studio boolean not null default false;
+
+-- Cementiri
+alter table public.plants add column if not exists archived_on date;

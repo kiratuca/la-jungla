@@ -46,7 +46,12 @@
     'kalanchoe': f('Kalanchoe', 'Molta llum', poc, si),
     'curio': f('Planta rosari', 'Molta llum', poc, si),
     'trichocereus': f('Cactus de Sant Pere', sol, poc, 'Punxes: lluny de mascotes'),
-    'opuntia': f('Figuera de moro', 'Sol directe', poc),
+    'opuntia': f('Figuera de moro', 'Sol directe', poc, 'Punxes: lluny de mascotes'),
+    'agave': f('Atzavara', 'Sol directe', poc, 'Punxes: lluny de mascotes'),
+    'aristaloe': f('Aristaloe', 'Molta llum, sol suau', poc),
+    'petrosedum': f('Crespinell', sol, poc),
+    'mesembryanthemum': f('Aptènia', sol, sec),
+    'plectranthus': f('Planta del diner', indi, sec),
     'mammillaria': f('Cactus', 'Sol directe', poc),
     'euphorbia': f('Eufòrbia', sol, poc, si),
     'schlumbergera': f('Cactus de Nadal', indi, sec, no),
@@ -71,8 +76,8 @@
     return k ? LIB[k] : null;
   };
   // Gats: 'si' tòxica, 'no' apta, '' sense confirmar.
-  const TOXIC = ['trichocereus', 'tradescantia', 'mentha', 'lavandula'];
-  const SAFE = ['aeonium', 'hoya', 'echeveria', 'sedum', 'ocimum', 'salvia rosmarinus', 'rosa'];
+  const TOXIC = ['agave', 'trichocereus', 'tradescantia', 'mentha', 'lavandula'];
+  const SAFE = ['plectranthus', 'aeonium', 'hoya', 'echeveria', 'sedum', 'ocimum', 'salvia rosmarinus', 'rosa'];
   window.catFor = (species) => {
     const s = (species || '').trim().toLowerCase();
     const has = (list) => list.some((k) => s === k || s.startsWith(k + ' '));

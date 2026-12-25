@@ -149,7 +149,15 @@ function login() {
   };
 }
 
-function home(plants) {
+function cementiri(dead) {
+  draw(`${back}<div><h1>Cementiri</h1><div class="muted">Plantes que ja no tens. Es guarda tot.</div></div>
+  <div class="grid">${dead.map((p) => `<a class="card gone" href="#p/${p.id}"><img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">
+  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="muted">Fins al ${nice(p.archived_on)}</div></a>`).join('') || '<p class="muted wide">Encara no n\'hi ha cap.</p>'}</div>`);
+}
+
+let dead = [];
+function home(plants, archived = dead) {
+  dead = archived;
   const list = plants.filter((p) => filter === 'totes' || p.place === filter);
   draw(`<div class="row between"><div><h1>La jungla de la Laura</h1>
   <div class="muted">${plants.length} plantes · <a href="#vacances">Mode vacances</a></div></div>
@@ -162,6 +170,7 @@ function home(plants) {
   <div class="grid">${list.map((p, i) => `<a class="card ${picked.has(p.id) ? 'picked' : ''}" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
   <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${catBadge(p)}
   <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="muted">${watered(p)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
+  <a class="btn" href="#cementiri">Cementiri (${dead.length})</a>
   <a class="btn" href="#importar">Importar fotos d'estudi</a>
   <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
   const cards = [...app.querySelectorAll('.card')];
@@ -191,7 +200,7 @@ function home(plants) {
   on('[data-f]', 'click', (b) => { filter = b.dataset.f; picked.clear(); home(plants); });
   on('#out', 'click', async () => { await db.auth.signOut(); login(); });
   on('#backup', 'click', async () => {
-    const copy = await Promise.all(plants.map(async (p) => ({ ...p, photos: await Promise.all([...p.photos, ...(p.studio ? [p.studio] : [])].map(async (f) => {
+    const copy = await Promise.all([...plants, ...dead].map(async (p) => ({ ...p, photos: await Promise.all([...p.photos, ...(p.studio ? [p.studio] : [])].map(async (f) => {
       const res = await fetch(f.url);
       if (!res.ok) throw new Error("No he pogut baixar una foto; la còpia no s'ha fet");
       const blob = await res.blob();
@@ -255,7 +264,7 @@ function nova() {
 function fitxa(p) {
   const [first, now] = [p.photos[0], p.photos.at(-1)];
   const care = { ...window.careFor(p.species), ...p.care };
-  draw(`${back}<img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}">
+  draw(`${back}${p.archived_on ? `<div class="box">Al cementiri des del ${nice(p.archived_on)}<button id="revive">Tornar a la jungla</button></div>` : ''}<img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}">
   <div><h1>${esc(p.name)}</h1><div class="sci">${esc(p.species)}</div>
   <div class="catline ${window.catFor(p.species)}">${CAT} ${catText[window.catFor(p.species)] || 'Gats: sense confirmar'}</div></div>
   ${p.studio && now ? `<h2>Foto real</h2><img class="ph" src="${esc(now.url)}" alt="Foto real de ${esc(p.name)}">` : ''}
@@ -269,7 +278,7 @@ function fitxa(p) {
   <button data-cover="${f.id}" class="${f.url === last(p) ? 'dark' : ''}">${f.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${f.id}" style="color:#a11">Esborrar</button></figure>`).join('')}</div>` : ''}
   <h2>Cures</h2><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(care[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
-  <div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div><button id="water">Regada avui</button>
+  <div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div>${p.archived_on ? '' : '<button id="water">Regada avui</button>'}
   <details><summary class="btn">✎ Editar nom i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
@@ -278,7 +287,8 @@ function fitxa(p) {
   <h2>Apunts</h2><select id="kind"><option>Nota</option><option>Trasplantament</option><option>Adob</option><option>Poda</option></select>
   <input type="date" id="when" value="${today()}" aria-label="Data de l'apunt"><textarea id="body" rows="2" placeholder="Què ha passat?" aria-label="Text de l'apunt"></textarea><button id="note">+ Nou apunt</button>
   ${p.entries.map((n) => `<div class="box"><div class="row between"><span class="muted">${nice(n.happened_on)} · ${esc(n.kind)}</span><button data-n="${n.id}" aria-label="Esborrar apunt" style="border:0">✕</button></div>${esc(n.body)}</div>`).join('')}
-  <button id="doubt" class="dark">Tinc un dubte</button>`);
+  <button id="doubt" class="dark">Tinc un dubte</button>
+  ${p.archived_on ? '' : '<button id="archive">Ja no la tinc</button>'}`);
   if ($('#range')) $('#range').oninput = (e) => ($('#top').style.clipPath = `inset(0 ${100 - e.target.value}% 0 0)`);
   const update = async (values) => { must(await db.from('plants').update(values).eq('id', p.id)); await route(); };
   $('#file').onchange = async () => {
@@ -296,6 +306,14 @@ function fitxa(p) {
     await db.storage.from('photos').remove([photo.path]);
     await route();
   });
+  on('#archive', 'click', async () => {
+    const why = prompt(`${p.name} anirà al cementiri, amb les fotos i apunts. Què ha passat? (opcional)`, '');
+    if (why === null) return;
+    must(await db.from('entries').insert({ plant_id: p.id, kind: 'Comiat', body: why.trim(), happened_on: today() }));
+    must(await db.from('plants').update({ archived_on: today() }).eq('id', p.id));
+    location.hash = '';
+  });
+  on('#revive', 'click', () => update({ archived_on: null }));
   on('#water', 'click', () => update({ watered_on: today() }));
   on('#edit', 'click', () => {
     const species = $('#especies').value.trim();
@@ -348,11 +366,13 @@ async function route() {
     if (!session) return login();
     const h = location.hash.slice(1);
     if (h === 'nova') return nova();
-    const plants = await load();
+    const all = await load();
+    const plants = all.filter((p) => !p.archived_on);
+    if (h === 'cementiri') return cementiri(all.filter((p) => p.archived_on));
     if (h === 'vacances') return vacances(plants);
     if (h === 'importar') return importar(plants);
-    const p = h.startsWith('p/') && plants.find((x) => x.id === h.slice(2));
-    return p ? fitxa(p) : home(plants);
+    const p = h.startsWith('p/') && all.find((x) => x.id === h.slice(2));
+    return p ? fitxa(p) : home(plants, all.filter((x) => x.archived_on));
   } catch (e) {
     draw(`<p>No he pogut carregar la jungla.</p><p class="muted">${esc(e.message || e)}</p><button onclick="location.reload()">Tornar-ho a provar</button>`);
   }
