@@ -5,7 +5,8 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const today = () => new Date().toLocaleDateString('sv');
 const nice = (d) => (d ? new Date(d + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const must = ({ data, error }) => { if (error) throw error; return data; };
-const back = '<a href="#" class="back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg>La jungla</a>';
+const backTo = (href, text) => `<a href="${href}" class="back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg>${text}</a>`;
+const back = backTo('#', 'La jungla');
 let rooms = [];
 let filter = 'totes', query = '';
 const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -89,7 +90,7 @@ const I = {
   exit: icon('<path d="M14 4H5v16h9M10 12h11m-4-4 4 4-4 4"/>'),
   dots: icon('<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>'),
 };
-const MARK = '<img class="mark" src="icon-180-v2.png" alt="">';
+const MARK = '<img class="mark" src="icon-180-v3.png" alt="">';
 
 // Navegació: a baix al mòbil, a dalt a l'ordinador.
 const nav = document.body.appendChild(document.createElement('nav'));
@@ -133,24 +134,28 @@ async function load() {
     db.from('entries').select('*').order('happened_on', { ascending: false }).order('created_at', { ascending: false }),
   ]).then((r) => r.map(must));
   const urls = {};
-  if (photos.length) must(await db.storage.from('photos').createSignedUrls(photos.map((p) => p.path), 3600)).forEach((u) => (urls[u.path] = u.signedUrl));
+  if (photos.length) must(await db.storage.from('photos').createSignedUrls(photos.flatMap((p) => [p.path, miniPath(p.path)]), 3600)).forEach((u) => (urls[u.path] = u.signedUrl));
   plants.sort((a, b) => a.name.localeCompare(b.name, 'ca', { sensitivity: 'base' }));
   return plants.map((p) => ({
     ...p,
     // Les reals i la d'estudi van separades: l'evolució només fa servir les reals.
-    photos: photos.filter((f) => f.plant_id === p.id && !f.studio).map((f) => ({ ...f, url: urls[f.path] || '' })),
-    studio: photos.filter((f) => f.plant_id === p.id && f.studio).map((f) => ({ ...f, url: urls[f.path] || '' })).at(-1),
+    photos: photos.filter((f) => f.plant_id === p.id && !f.studio).map((f) => ({ ...f, url: urls[f.path] || '', thumb: urls[miniPath(f.path)] || '' })),
+    studio: photos.filter((f) => f.plant_id === p.id && f.studio).map((f) => ({ ...f, url: urls[f.path] || '', thumb: urls[miniPath(f.path)] || '' })).at(-1),
     entries: entries.filter((n) => n.plant_id === p.id),
   }));
 }
-const last = (p) => (p.photos.find((f) => f.id === p.cover) || p.studio || p.photos.at(-1))?.url || 'icon.png';
+const coverOf = (p) => p.photos.find((f) => f.id === p.cover) || p.studio || p.photos.at(-1);
+const last = (p) => coverOf(p)?.url || 'icon.png';
+// Miniatura per a les llistes (la foto sencera només al detall).
+const mini = (p) => coverOf(p)?.thumb || last(p);
+const miniPath = (path) => path.replace(/([^/]+)$/, 'mini-$1');
 
-// Redueix la foto a 1400 px perquè ocupi poc.
-async function shrink(file) {
+// Redueix la foto (1400 px, o 500 per a la miniatura) perquè ocupi poc.
+async function shrink(file, max = 1400) {
   const img = new Image();
   img.src = URL.createObjectURL(file);
   await img.decode();
-  const k = Math.min(1, 1400 / Math.max(img.width, img.height));
+  const k = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * k);
   c.height = Math.round(img.height * k);
@@ -163,21 +168,37 @@ async function savePhoto(plantId, blob, date, studio = false) {
   const path = `${user.id}/${crypto.randomUUID()}.jpg`;
   must(await db.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' }));
   must(await db.from('photos').insert({ plant_id: plantId, path, taken_on: date || today(), studio }));
+  await saveMini(path, blob);
+}
+// Si la miniatura falla no passa res: es fa servir la foto sencera.
+async function saveMini(path, blob) {
+  try { await db.storage.from('photos').upload(miniPath(path), await shrink(blob, 500), { contentType: 'image/jpeg' }); } catch {}
+}
+const removeFiles = (paths) => db.storage.from('photos').remove(paths.flatMap((x) => [x, miniPath(x)]));
+// Fotos antigues: crea les miniatures que falten, d'una en una i sense aturar res.
+let backfilled = false;
+async function backfill(plants) {
+  if (backfilled || !plants.length) return;
+  backfilled = true;
+  for (const f of plants.map(coverOf)) {
+    if (!f?.url || f.thumb) continue;
+    try { const res = await fetch(f.url); if (res.ok) await saveMini(f.path, await res.blob()); } catch {}
+  }
 }
 
 async function saveStudio(p, file) {
   await savePhoto(p.id, await shrink(file), today(), true);
   if (p.studio) {
     must(await db.from('photos').delete().eq('id', p.studio.id));
-    await db.storage.from('photos').remove([p.studio.path]);
+    await removeFiles([p.studio.path]);
   }
   must(await db.from('plants').update({ cover: null }).eq('id', p.id));
 }
 
 function importar(plants) {
-  draw(`${back}<div><h1>Fotos d'estudi</h1><div class="muted">Tria-les totes de cop. Les reals es queden dins de cada planta.</div></div>
+  draw(`<div class="narrow">${backTo('#mes', 'Més')}<div><h1>Fotos d'estudi</h1><div class="muted">Tria-les totes de cop. Les reals es queden dins de cada planta.</div></div>
   <label class="btn filebtn">Triar les fotos<input type="file" id="files" accept="image/*" multiple></label>
-  <div id="list" style="display:flex;flex-direction:column;gap:12px"></div><button id="go" class="dark" hidden>Desar</button>`);
+  <div id="list" class="stack"></div><button id="go" class="dark" hidden>Desar</button></div>`);
   let files = [];
   // Del nom del fitxer ("08-monstera-1-estudi.jpg") a la planta: nom i número de repetida.
   const slug = (v) => fold(v).replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
@@ -211,11 +232,11 @@ function importar(plants) {
 }
 
 function login() {
-  draw(`<h1>La jungla de la Laura</h1>
-  <form id="f" style="display:flex;flex-direction:column;gap:12px">
+  draw(`<div class="narrow login"><div class="empty">${MARK}<h1>La jungla de la Laura</h1></div>
+  <form id="f" class="stack">
   <label>Correu<input id="mail" type="email" autocomplete="username" required></label>
   <label>Contrasenya<input id="pass" type="password" autocomplete="current-password" required></label>
-  <button class="dark" type="submit">Entrar</button></form>`);
+  <button class="dark" type="submit">Entrar</button></form></div>`);
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const { error } = await db.auth.signInWithPassword({ email: $('#mail').value, password: $('#pass').value });
@@ -225,9 +246,9 @@ function login() {
 }
 
 function cementiri(dead) {
-  draw(`${back}<div><h1>Cementiri</h1><div class="muted">Plantes que ja no tens. Es guarda tot.</div></div>
-  <div class="grid">${dead.map((p) => `<a class="card gone" href="#p/${p.id}"><img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">
-  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="muted">Fins al ${nice(p.archived_on)}</div></a>`).join('') || '<p class="muted wide">Encara no n\'hi ha cap.</p>'}</div>`);
+  draw(`${backTo('#mes', 'Més')}<div><h1>Cementiri</h1><div class="muted">Plantes que ja no tens. Es guarda tot.</div></div>
+  ${dead.length ? `<div class="grid cards">${dead.map((p) => `<a class="card gone" href="#p/${p.id}"><img class="ph" src="${esc(mini(p))}" alt="${esc(p.name)}" loading="lazy">
+  <h3>${esc(p.name)}</h3><div class="muted">Fins al ${nice(p.archived_on)}</div></a>`).join('')}</div>` : `<div class="empty">${MARK}<p class="muted">Encara no n'hi ha cap.</p></div>`}`);
 }
 
 let dead = [];
@@ -248,13 +269,14 @@ function home(plants, archived = dead) {
   <div id="weather" hidden></div>
   <a class="band" href="#reg">${I.drop}<div><h2>${band[0]}</h2><div>${esc(band[1])}</div></div>${I.next}</a>
   <div class="grid cards">${list.map((p) => `<a class="card" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
-  <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${badge(p)}
-  <h3>${esc(p.name)}</h3><div class="sci">${esc(p.species)}</div><div class="muted">${esc(meta(p))}</div></a>`).join('') || `<p class="muted wide">Encara no hi ha cap planta aquí.</p>`}</div>`);
+  <img class="ph" src="${esc(mini(p))}" alt="${esc(p.name)}" loading="lazy">${badge(p)}
+  <h3>${esc(p.name)}</h3><div class="sci">${esc(p.species)}</div><div class="muted">${esc(meta(p))}</div></a>`).join('') || `<div class="empty wide">${MARK}<p class="muted">Encara no hi ha cap planta aquí.</p></div>`}</div>`);
   const cards = [...app.querySelectorAll('.card')];
   const search = () => cards.forEach((c) => { c.hidden = !c.dataset.q.includes(fold(query.trim())); });
   $('#search').oninput = (e) => { query = e.target.value; search(); };
   search();
   weather();
+  backfill(plants);
   on('[data-f]', 'click', (b) => { filter = b.dataset.f; home(plants); });
 }
 
@@ -274,7 +296,7 @@ function reg(plants) {
     if (due(p)) return rained(p) ? 'Ha plogut: mira la terra' : done;
     return `${left(p) === 1 ? 'toca demà' : `toca d'aquí a ${left(p)} dies`} · ${done}`;
   };
-  const row = (p) => `<button class="pick" data-id="${p.id}" aria-pressed="${picked.has(p.id)}"><img class="thumb" src="${esc(last(p))}" alt="" loading="lazy">
+  const row = (p) => `<button class="pick" data-id="${p.id}" aria-pressed="${picked.has(p.id)}"><img class="thumb" src="${esc(mini(p))}" alt="" loading="lazy">
   <span><strong>${esc(p.name)}</strong><span class="muted">${esc([p.room, info(p)].filter(Boolean).join(' · '))}</span></span><i>${I.check}</i></button>`;
   const group = (title, list) => (list.length ? `<div class="group"><h2 class="label">${title}</h2>${list.map(row).join('')}</div>` : '');
   draw(`<div class="narrow"><div><h1>Reg</h1><div class="muted">${thirsty.length ? `Avui en toquen ${thirsty.length}` : 'Avui no en toca cap'}</div></div>
@@ -332,14 +354,15 @@ function nova() {
   let blob = null, species = '', place = 'interior', common = '', typed = false;
   // El nom comú s'omple sol fins que l'escrius tu.
   const suggest = () => { if (!typed) $('#name').value = window.nameFor(species) || common; };
-  draw(`${back}<h1>Nova planta</h1>
-  <label class="btn filebtn">Triar o fer una foto<input id="file" type="file" accept="image/*"></label>
+  draw(`<div class="narrow">${back}<h1>Nova planta</h1>
+  <label class="addphoto filebtn" id="drop">${I.camera}<span>Triar o fer una foto</span><input id="file" type="file" accept="image/*"></label>
   <img id="prev" class="ph" hidden alt="">
-  <div id="opts" style="display:flex;flex-direction:column;gap:8px"></div>
-  <label>Espècie (pots corregir-la)<input id="species" placeholder="Nom científic"></label>
+  <div id="opts" class="stack"></div>
+  <div class="stack"><label>Espècie (pots corregir-la)<input id="species" placeholder="Nom científic"></label>
   <label>Nom comú<input id="name" placeholder="Potos, monstera…"></label>
+  <label>Lloc de casa<input id="room" list="rooms" placeholder="Menjador, balcó…"><datalist id="rooms">${rooms.map((r) => `<option value="${esc(r)}">`).join('')}</datalist></label></div>
   <div class="grid"><button data-place="interior" class="dark">Interior</button><button data-place="exterior">Exterior</button></div>
-  <button id="save" class="dark">Desar a la jungla</button>`);
+  <button id="save" class="dark">Desar a la jungla</button></div>`);
   $('#species').oninput = () => { species = $('#species').value.trim(); common = ''; suggest(); };
   $('#name').oninput = () => (typed = $('#name').value.trim() !== '');
   $('#file').onchange = async () => {
@@ -349,24 +372,26 @@ function nova() {
       blob = await shrink(file);
       $('#prev').src = URL.createObjectURL(blob);
       $('#prev').hidden = false;
+      $('#drop span').textContent = 'Canviar la foto';
+      $('#drop').classList.add('small');
       $('#opts').innerHTML = '<div class="muted">Mirant quina planta és…</div>';
       const body = new FormData();
       body.append('photo', blob, 'planta.jpg');
       const { data, error } = await db.functions.invoke('identify', { body });
       if (error || !data.results?.length) { $('#opts').innerHTML = '<div class="muted">No l\'he pogut identificar. Pots escriure l\'espècie o deixar-ho en blanc.</div>'; return; }
-      $('#opts').innerHTML = '<strong>Quina és?</strong>' + data.results.map((r, i) => `<button data-i="${i}" class="row between" style="border-radius:14px"><span class="sci">${esc(r.species)}</span><span class="muted">${esc(r.score)} %</span></button>`).join('');
+      $('#opts').innerHTML = '<h2 class="label">Quina és?</h2>' + data.results.map((r, i) => `<button data-i="${i}" class="pick" aria-pressed="false"><span><span class="sci big">${esc(r.species)}</span><span class="muted">${esc(r.score)} % de coincidència</span></span><i>${I.check}</i></button>`).join('');
       on('[data-i]', 'click', (b) => {
         ({ species, common = '' } = data.results[b.dataset.i]);
         $('#species').value = species;
         suggest();
-        app.querySelectorAll('[data-i]').forEach((x) => (x.style.border = x === b ? '2px solid #141414' : ''));
+        app.querySelectorAll('[data-i]').forEach((x) => x.setAttribute('aria-pressed', x === b));
       });
     } catch (e) { fail(e); }
   };
   on('[data-place]', 'click', (b) => { place = b.dataset.place; app.querySelectorAll('[data-place]').forEach((x) => x.classList.toggle('dark', x === b)); });
   on('#save', 'click', async () => {
     const name = $('#name').value.trim() || window.nameFor(species) || species || 'Planta';
-    const plant = must(await db.from('plants').insert({ name, species, place, care: window.careFor(species) }).select().single());
+    const plant = must(await db.from('plants').insert({ name, species, place, room: $('#room').value.trim(), care: window.careFor(species) }).select().single());
     if (blob) {
       try { await savePhoto(plant.id, blob); }
       catch (e) { alert("La planta s'ha desat, però la foto no. Torna-la a afegir des de la fitxa."); }
@@ -473,7 +498,7 @@ function fitxa(p) {
   on('#gone', 'click', async () => {
     if (!confirm('Vols eliminar aquesta foto? No es pot desfer.')) return;
     must(await db.from('photos').delete().eq('id', open.id));
-    await db.storage.from('photos').remove([open.path]);
+    await removeFiles([open.path]);
     await route();
   });
   on('#archive', 'click', async () => {
@@ -511,7 +536,7 @@ function fitxa(p) {
   on('#del', 'click', async () => {
     if (!confirm(`Vols esborrar ${p.name} amb les fotos i apunts? No es pot desfer.`)) return;
     const paths = [...p.photos, p.studio].filter(Boolean).map((f) => f.path);
-    if (paths.length) must(await db.storage.from('photos').remove(paths));
+    if (paths.length) must(await removeFiles(paths));
     must(await db.from('plants').delete().eq('id', p.id));
     location.hash = '';
   });
@@ -523,14 +548,14 @@ function fitxa(p) {
 }
 
 function vacances(plants) {
-  draw(`${back}<div><h1>Mode vacances</h1><div class="muted">Instruccions per a qui et regui les plantes</div></div>
+  draw(`<div class="narrow"><div><h1>Vacances</h1><div class="muted">Instruccions per a qui et regui les plantes</div></div>
   <div class="grid"><label>Marxo<input type="date" id="from"></label><label>Torno<input type="date" id="to"></label></div>
-  ${plants.map((p) => `<div class="row" style="gap:12px;align-items:flex-start"><img class="thumb" src="${esc(last(p))}" alt=""><div style="flex:1"><div style="font-weight:600">${esc(p.name)} <span class="muted">· ${esc(p.place)}</span></div>
-  <textarea data-id="${p.id}" rows="2" aria-label="Instruccions per a ${esc(p.name)}">${esc([careOf(p).reg, !p.in_water && every(p, today()) ? `Cada ${every(p, today())} dies aprox.` : ''].filter(Boolean).join('. '))}</textarea></div></div>`).join('')}
-  <button id="send" class="dark">Enviar instruccions</button>`);
+  ${plants.length ? `<div class="group">${plants.map((p) => `<div class="vac"><img class="thumb" src="${esc(mini(p))}" alt="" loading="lazy"><div><strong>${esc(p.name)}</strong><span class="muted">${esc(p.room || (p.place === 'interior' ? 'Interior' : 'Exterior'))}</span>
+  <textarea data-id="${p.id}" rows="3" aria-label="Instruccions per a ${esc(p.name)}">${esc([careOf(p).reg, !p.in_water && every(p, today()) ? `Cada ${every(p, today())} dies aprox.` : ''].filter(Boolean).join('. '))}</textarea></div></div>`).join('')}</div>
+  <button id="send" class="dark apply">Enviar instruccions</button>` : `<div class="empty">${MARK}<p class="muted">Encara no hi ha cap planta.</p></div>`}</div>`);
   on('#send', 'click', async () => {
-    const text = [`Plantes de la Laura 🌿 ${nice($('#from').value)}${$('#to').value ? ' – ' + nice($('#to').value) : ''}`,
-      ...plants.map((p) => `• ${p.name} (${p.place}${window.catFor(p.species) === 'si' ? ', 🐈 tòxica per a gats' : ''}): ${app.querySelector(`[data-id="${p.id}"]`).value || 'sense instruccions'}`)].join('\n');
+    const text = [`Plantes de la Laura ${nice($('#from').value)}${$('#to').value ? ' – ' + nice($('#to').value) : ''}`,
+      ...plants.map((p) => `• ${p.name} (${p.room || p.place}${window.catFor(p.species) === 'si' ? ', tòxica per a gats' : ''}): ${app.querySelector(`[data-id="${p.id}"]`).value || 'sense instruccions'}`)].join('\n');
     if (navigator.share) await navigator.share({ text }).catch(() => {});
     else window.open('https://wa.me/?text=' + encodeURIComponent(text));
   });
@@ -541,7 +566,8 @@ async function route() {
     const { data: { session } } = await db.auth.getSession();
     if (!session) return login();
     const h = location.hash.slice(1);
-    if (h === 'nova') return nova();
+    if (!app.firstElementChild) app.innerHTML = `<div class="grid cards skeleton" aria-label="Carregant">${'<div><div class="ph"></div><p></p></div>'.repeat(6)}</div>`;
+    if (h === 'nova') { if (!rooms.length) rooms = [...new Set(must(await db.from('plants').select('*')).map((p) => p.room).filter(Boolean))].sort(); return nova(); }
     const [all] = await Promise.all([load(), getForecast()]);
     const plants = all.filter((p) => !p.archived_on);
     rooms = [...new Set(all.map((p) => p.room).filter(Boolean))].sort();

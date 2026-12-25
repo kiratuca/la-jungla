@@ -6,7 +6,7 @@
 <title>La jungla de la Laura</title>
 <meta name="apple-mobile-web-app-title" content="La jungla">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180-v2.png">
+<link rel="apple-touch-icon" href="icon-180-v3.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <meta name="theme-color" content="#FAF6EE">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,400&family=Inter:wght@400;500;600&display=swap">
@@ -130,13 +130,23 @@ button.pick,.item{display:flex;align-items:center;justify-content:flex-start;gap
 .apply:disabled{background:var(--sage);border-color:var(--line);color:var(--muted)}
 .empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:32px 0;text-align:center}
 @media (min-width:900px){.apply{bottom:16px}}
+/* Resta de pantalles */
+.login{padding-top:48px}.login .mark,.empty .mark{width:72px;height:72px;border-radius:18px}
+.addphoto.filebtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:200px;border:1px dashed var(--line);border-radius:20px;background:var(--sage)}
+.addphoto.filebtn.small{flex-direction:row;min-height:48px;border-radius:999px;background:transparent}
+.vac{display:flex;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.vac>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.vac strong{font:500 18px var(--serif)}
+textarea{line-height:1.4}
+.match{border-radius:16px;white-space:normal}
+.skeleton .ph{animation:pulse 1.4s ease-in-out infinite alternate}.skeleton p{height:14px;width:60%;border-radius:999px;background:var(--sage)}
+@keyframes pulse{to{opacity:.5}}
 </style>
 </head>
 <body>
 <main id="app"></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=2"></script>
-<script src="care.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="care.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
