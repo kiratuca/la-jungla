@@ -41,6 +41,16 @@ const status = (p) => {
   return `<div class="due">💧 ${p.in_water ? "Toca canviar l'aigua" : 'Toca regar'} · ${days(p.watered_on)} dies</div>`;
 };
 
+// Línia de la targeta: lloc i estat del reg.
+function meta(p) {
+  const where = p.room || (p.place === 'interior' ? 'Interior' : 'Exterior');
+  if (!p.watered_on) return where;
+  const n = days(p.watered_on), t = every(p);
+  const state = due(p) ? 'li toca avui' : n === 0 ? (p.in_water ? 'aigua d\'avui' : 'regada avui') : n === 1 ? (p.in_water ? 'aigua d\'ahir' : 'regada ahir')
+    : t && t - n <= 2 ? 'li toca aviat' : `fa ${n} dies`;
+  return `${where} · ${state}`;
+}
+
 // Previsió de Sabadell (Open-Meteo, gratuït i sense clau).
 let forecast = null;
 async function getForecast() {
@@ -63,8 +73,30 @@ function weather() {
   if (!forecast) { box.textContent = 'Ara no puc consultar el temps.'; return; }
   const { min, max } = forecast;
   const warn = [min <= 3 && `❄️ Fred a la vista (${min}°): protegeix les d'exterior.`, max >= 32 && `☀️ Calor forta (${max}°): vigila el reg i el sol de les d'exterior.`].filter(Boolean);
-  box.className = warn.length ? 'box alert' : 'muted';
+  box.hidden = !warn.length;
+  box.className = 'box alert';
   box.textContent = warn.join(' ') || `Sabadell, pròxims 3 dies: ${min}° a ${max}°. Cap alerta per a les d'exterior.`;
+}
+
+// Icones de línia del sistema de disseny.
+const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  plus: icon('<path d="M12 5v14M5 12h14"/>'),
+  search: icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
+  drop: icon('<path d="M12 3.5c3.2 4.1 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.8-6.9 6-11Z"/>'),
+  next: icon('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
+  bag: icon('<rect x="3.5" y="8" width="17" height="12" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M3.5 13.5h17"/>'),
+  dots: icon('<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>'),
+};
+const MARK = '<img class="mark" src="icon-180-v2.png" alt="">';
+
+// Navegació: a baix al mòbil, a dalt a l'ordinador.
+const nav = document.body.appendChild(document.createElement('nav'));
+function navigation(key) {
+  const tab = (href, ico, text, cur) => `<a href="${href}" ${cur ? 'aria-current="page"' : ''}>${ico}<span>${text}</span></a>`;
+  nav.innerHTML = tab('#', MARK, 'Jungla', !key || key.startsWith('p/')) + tab('#reg', I.drop, 'Reg', key === 'reg')
+    + `<a href="#nova" class="add" aria-label="Afegir planta">${I.plus}</a>`
+    + tab('#vacances', I.bag, 'Vacances', key === 'vacances') + tab('#mes', I.dots, 'Més', ['mes', 'cementiri', 'importar'].includes(key));
 }
 
 // Recorda on eres a cada pantalla: en tornar a la llista no puja a dalt.
@@ -78,6 +110,8 @@ const draw = (html) => {
   const keep = key === '' || key === 'cementiri' || key === shown;
   const y = keep ? positions[key] || 0 : 0;
   app.innerHTML = html;
+  navigation(key);
+  nav.hidden = !!$('#pass');
   window.scrollTo(0, y);
   shown = key;
 };
@@ -201,22 +235,23 @@ function cementiri(dead) {
 let dead = [];
 function home(plants, archived = dead) {
   dead = archived;
-  const list = plants.filter((p) => filter === 'totes' || (filter === 'toca' ? due(p) && !rained(p) : p.place === filter));
-  const thirsty = plants.filter((p) => due(p) && !rained(p)).length;
-  draw(`<div class="row between"><div><h1>La jungla de la Laura</h1>
-  <div class="muted">${plants.length} plantes · <a href="#vacances">Mode vacances</a></div></div>
-  <a class="btn dark plus" href="#nova" aria-label="Afegir planta">+</a></div>
-  ${plants.some((p) => p.place === 'exterior') ? '<div id="weather" class="muted">Mirant el temps…</div>' : ''}
-  <input type="search" id="search" placeholder="Cercar planta…" aria-label="Cercar planta" value="${esc(query)}">
-  <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}<button data-f="toca" class="${filter === 'toca' ? 'dark' : ''}">💧 Toca (${thirsty})</button></div>
-  <div class="row muted"><span class="cat si mini">${CAT}</span> Tòxica per a gats <span class="cat no mini">${CAT}</span> Apta</div>
-  ${picking ? '<div class="row"><button id="all">Totes</button><button id="apply" class="dark"></button><button id="cancel">Cancel·lar</button></div>' : '<button id="pick">💧 Marcar regades</button>'}
-  <div class="grid">${list.map((p, i) => `<a class="card ${picked.has(p.id) ? 'picked' : ''}" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
-  <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${catBadge(p)}
-  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div>${status(p)}</a>`).join('') || `<p class="muted wide">${filter === 'toca' ? 'Ara no en toca cap.' : 'Encara no hi ha cap planta aquí.'}</p>`}</div>
-  <a class="btn" href="#cementiri">Cementiri (${dead.length})</a>
-  <a class="btn" href="#importar">Importar fotos d'estudi</a>
-  <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
+  const list = plants.filter((p) => filter === 'totes' || (filter === 'aptes' ? window.catFor(p.species) === 'no' : p.place === filter));
+  const chips = [['totes', 'Totes'], ['interior', 'Interior'], ['exterior', 'Exterior'], ['aptes', 'Aptes per a gats']];
+  const thirsty = plants.filter((p) => due(p) && !rained(p));
+  const names = [...new Set(thirsty.map((p) => p.name))];
+  const band = thirsty.length
+    ? ['Avui toca regar', `${thirsty.length} ${thirsty.length === 1 ? 'planta' : 'plantes'} · ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`]
+    : plants.some((p) => p.watered_on) ? ['Avui no cal regar', 'Les plantes apuntades van al dia'] : ['Apunta el primer reg', 'A partir d\'aquí t\'avisaré quan toqui'];
+  const badge = (p) => ({ si: '<span class="badge toxic">Tòxica</span>', no: '' }[window.catFor(p.species)] ?? '<span class="badge">Sense confirmar</span>');
+  draw(`<header class="top-bar"><div class="brand">${MARK}<div><h1>La jungla</h1><div class="muted">${plants.length} plantes · Laura</div></div>
+  <a class="btn dark plus" href="#nova" aria-label="Afegir planta">${I.plus}</a></div>
+  <label class="search">${I.search}<input type="search" id="search" placeholder="Cerca una planta…" aria-label="Cerca una planta" value="${esc(query)}"></label></header>
+  <div class="chips">${chips.map(([f, t]) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${t}</button>`).join('')}</div>
+  <div id="weather" hidden></div>
+  <a class="band" href="#reg">${I.drop}<div><h2>${band[0]}</h2><div>${esc(band[1])}</div></div>${I.next}</a>
+  <div class="grid cards">${list.map((p) => `<a class="card" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
+  <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${badge(p)}
+  <h3>${esc(p.name)}</h3><div class="sci">${esc(p.species)}</div><div class="muted">${esc(meta(p))}</div></a>`).join('') || `<p class="muted wide">Encara no hi ha cap planta aquí.</p>`}</div>`);
   const cards = [...app.querySelectorAll('.card')];
   const search = () => cards.forEach((c) => { c.hidden = !c.dataset.q.includes(fold(query.trim())); });
   $('#search').oninput = (e) => { query = e.target.value; search(); };
