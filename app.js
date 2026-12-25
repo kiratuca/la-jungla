@@ -10,7 +10,15 @@ let filter = 'totes', query = '', picking = false;
 const picked = new Set();
 const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const days = (d) => Math.round((new Date(today() + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
+// En aigua no es rega: es canvia l'aigua.
+const WATER = "Canviar l'aigua cada setmana; arrels sempre cobertes";
+const careOf = (p) => ({ ...window.careFor(p.species), ...p.care, ...(p.in_water ? { reg: WATER } : {}) });
 const watered = (p) => {
+  if (p.in_water) {
+    if (!p.watered_on) return 'En aigua';
+    const n = days(p.watered_on);
+    return n <= 0 ? 'Aigua canviada avui' : n === 1 ? 'Aigua canviada ahir' : `Aigua de fa ${n} dies`;
+  }
   if (!p.watered_on) return 'Sense reg apuntat';
   const n = days(p.watered_on);
   return n <= 0 ? 'Regada avui' : n === 1 ? 'Regada ahir' : `Fa ${n} dies que no la regues`;
@@ -276,7 +284,7 @@ function nova() {
 
 function fitxa(p) {
   const [first, now] = [p.photos[0], p.photos.at(-1)];
-  const care = { ...window.careFor(p.species), ...p.care };
+  const care = { ...window.careFor(p.species), ...p.care }; // en terra
   draw(`${back}${p.archived_on ? `<div class="box">Al cementiri des del ${nice(p.archived_on)}<button id="revive">Tornar a la jungla</button></div>` : ''}<img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}">
   <div><h1>${esc(p.name)}</h1><div class="sci">${esc(p.species)}</div>
   <div class="catline ${window.catFor(p.species)}">${CAT} ${catText[window.catFor(p.species)] || 'Gats: sense confirmar'}</div></div>
@@ -289,13 +297,13 @@ function fitxa(p) {
   ${p.photos.length || p.studio ? `<h2>Fotos</h2><div class="strip">${p.studio ? `<figure><img src="${esc(p.studio.url)}" alt="Foto d'estudi"><figcaption class="muted">D'estudi</figcaption>
   <button data-studio class="${p.studio.url === last(p) ? 'dark' : ''}">${p.studio.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${p.studio.id}" style="color:#a11">Esborrar</button></figure>` : ''}${p.photos.map((f) => `<figure><img src="${esc(f.url)}" alt="Foto del ${nice(f.taken_on)}"><figcaption class="muted">${nice(f.taken_on)}</figcaption>
   <button data-cover="${f.id}" class="${f.url === last(p) ? 'dark' : ''}">${f.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${f.id}" style="color:#a11">Esborrar</button></figure>`).join('')}</div>` : ''}
-  <h2>Cures</h2><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(care[k] || 'Sense dades')}</div></div>`).join('')}
+  <h2>Cures</h2><div class="grid"><button data-water="" class="${p.in_water ? '' : 'dark'}">En terra</button><button data-water="1" class="${p.in_water ? 'dark' : ''}">En aigua</button></div><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(careOf(p)[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
-  <div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div>${p.archived_on ? '' : '<button id="water">Regada avui</button>'}
+  <div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div>${p.archived_on ? '' : `<button id="water">${p.in_water ? 'Aigua canviada avui' : 'Regada avui'}</button>`}
   <details><summary class="btn">✎ Editar nom i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
-  <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
+  <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg (en terra)<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
   <button id="edit" class="dark">Desar canvis</button><button id="del" style="color:#a11">Esborrar planta</button></div></details>
   <h2>Apunts</h2><select id="kind"><option>Nota</option><option>Trasplantament</option><option>Adob</option><option>Poda</option></select>
   <input type="date" id="when" value="${today()}" aria-label="Data de l'apunt"><textarea id="body" rows="2" placeholder="Què ha passat?" aria-label="Text de l'apunt"></textarea><button id="note">+ Nou apunt</button>
@@ -327,6 +335,7 @@ function fitxa(p) {
     location.hash = '';
   });
   on('#revive', 'click', () => update({ archived_on: null }));
+  on('[data-water]', 'click', (b) => update({ in_water: b.dataset.water === '1' }));
   on('#water', 'click', () => update({ watered_on: today() }));
   on('#edit', 'click', () => {
     const species = $('#especies').value.trim();
@@ -363,7 +372,7 @@ function vacances(plants) {
   draw(`${back}<div><h1>Mode vacances</h1><div class="muted">Instruccions per a qui et regui les plantes</div></div>
   <div class="grid"><label>Marxo<input type="date" id="from"></label><label>Torno<input type="date" id="to"></label></div>
   ${plants.map((p) => `<div class="row" style="gap:12px;align-items:flex-start"><img class="thumb" src="${esc(last(p))}" alt=""><div style="flex:1"><div style="font-weight:600">${esc(p.name)} <span class="muted">· ${esc(p.place)}</span></div>
-  <textarea data-id="${p.id}" rows="2" aria-label="Instruccions per a ${esc(p.name)}">${esc(p.care.reg || window.careFor(p.species).reg || '')}</textarea></div></div>`).join('')}
+  <textarea data-id="${p.id}" rows="2" aria-label="Instruccions per a ${esc(p.name)}">${esc(careOf(p).reg || '')}</textarea></div></div>`).join('')}
   <button id="send" class="dark">Enviar instruccions</button>`);
   on('#send', 'click', async () => {
     const text = [`Plantes de la Laura 🌿 ${nice($('#from').value)}${$('#to').value ? ' – ' + nice($('#to').value) : ''}`,
