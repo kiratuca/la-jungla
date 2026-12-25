@@ -24,25 +24,47 @@ const watered = (p) => {
   return n <= 0 ? 'Regada avui' : n === 1 ? 'Regada ahir' : `Fa ${n} dies que no la regues`;
 };
 
+// Interval de reg segons l'època; la calor escurça el de les d'exterior.
+const summer = (date = today()) => { const m = Number(date.slice(5, 7)); return m >= 4 && m <= 9; };
+const every = (p, date) => {
+  if (p.in_water) return 7;
+  const d = window.daysFor(p.species);
+  const n = summer(date) ? p.water_summer ?? d?.[0] : p.water_winter ?? d?.[1];
+  if (!n) return null;
+  return !date && p.place === 'exterior' && forecast?.max >= 30 ? Math.max(1, Math.round(n * 0.7)) : n;
+};
+const due = (p) => !!(p.watered_on && every(p) && days(p.watered_on) >= every(p));
+const rained = (p) => p.place === 'exterior' && !p.in_water && forecast?.rain >= 8;
+const status = (p) => {
+  if (!due(p)) return `<div class="muted">${watered(p)}</div>`;
+  if (rained(p)) return '<div class="muted">Ha plogut: mira la terra</div>';
+  return `<div class="due">💧 ${p.in_water ? "Toca canviar l'aigua" : 'Toca regar'} · ${days(p.watered_on)} dies</div>`;
+};
+
 // Previsió de Sabadell (Open-Meteo, gratuït i sense clau).
 let forecast = null;
-async function weather() {
+async function getForecast() {
+  if (forecast && Date.now() - forecast.at < 36e5) return;
+  try {
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.55&longitude=2.11&daily=temperature_2m_min,temperature_2m_max,precipitation_sum&timezone=Europe%2FMadrid&past_days=2&forecast_days=3', { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(res.status);
+    const { daily } = await res.json();
+    forecast = {
+      at: Date.now(),
+      min: Math.round(Math.min(...daily.temperature_2m_min.slice(2))),
+      max: Math.round(Math.max(...daily.temperature_2m_max.slice(2))),
+      rain: daily.precipitation_sum.slice(0, 3).reduce((a, b) => a + (b || 0), 0), // abans-d'ahir, ahir i avui
+    };
+  } catch { forecast = null; }
+}
+function weather() {
   const box = $('#weather');
   if (!box) return;
-  try {
-    if (!forecast || Date.now() - forecast.at > 36e5) {
-      const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.55&longitude=2.11&daily=temperature_2m_min,temperature_2m_max&timezone=Europe%2FMadrid&forecast_days=3');
-      if (!res.ok) throw new Error(res.status);
-      const { daily } = await res.json();
-      forecast = { at: Date.now(), min: Math.round(Math.min(...daily.temperature_2m_min)), max: Math.round(Math.max(...daily.temperature_2m_max)) };
-    }
-    const { min, max } = forecast;
-    const warn = [min <= 3 && `❄️ Fred a la vista (${min}°): protegeix les d'exterior.`, max >= 32 && `☀️ Calor forta (${max}°): vigila el reg i el sol de les d'exterior.`].filter(Boolean);
-    box.className = warn.length ? 'box alert' : 'muted';
-    box.textContent = warn.join(' ') || `Sabadell, pròxims 3 dies: ${min}° a ${max}°. Cap alerta per a les d'exterior.`;
-  } catch {
-    box.textContent = "Ara no puc consultar el temps.";
-  }
+  if (!forecast) { box.textContent = 'Ara no puc consultar el temps.'; return; }
+  const { min, max } = forecast;
+  const warn = [min <= 3 && `❄️ Fred a la vista (${min}°): protegeix les d'exterior.`, max >= 32 && `☀️ Calor forta (${max}°): vigila el reg i el sol de les d'exterior.`].filter(Boolean);
+  box.className = warn.length ? 'box alert' : 'muted';
+  box.textContent = warn.join(' ') || `Sabadell, pròxims 3 dies: ${min}° a ${max}°. Cap alerta per a les d'exterior.`;
 }
 
 // Recorda on eres a cada pantalla: en tornar a la llista no puja a dalt.
@@ -179,18 +201,19 @@ function cementiri(dead) {
 let dead = [];
 function home(plants, archived = dead) {
   dead = archived;
-  const list = plants.filter((p) => filter === 'totes' || p.place === filter);
+  const list = plants.filter((p) => filter === 'totes' || (filter === 'toca' ? due(p) && !rained(p) : p.place === filter));
+  const thirsty = plants.filter((p) => due(p) && !rained(p)).length;
   draw(`<div class="row between"><div><h1>La jungla de la Laura</h1>
   <div class="muted">${plants.length} plantes · <a href="#vacances">Mode vacances</a></div></div>
   <a class="btn dark plus" href="#nova" aria-label="Afegir planta">+</a></div>
   ${plants.some((p) => p.place === 'exterior') ? '<div id="weather" class="muted">Mirant el temps…</div>' : ''}
   <input type="search" id="search" placeholder="Cercar planta…" aria-label="Cercar planta" value="${esc(query)}">
-  <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
+  <div class="row">${['totes', 'interior', 'exterior'].map((f) => `<button data-f="${f}" class="${f === filter ? 'dark' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}<button data-f="toca" class="${filter === 'toca' ? 'dark' : ''}">💧 Toca (${thirsty})</button></div>
   <div class="row muted"><span class="cat si mini">${CAT}</span> Tòxica per a gats <span class="cat no mini">${CAT}</span> Apta</div>
   ${picking ? '<div class="row"><button id="all">Totes</button><button id="apply" class="dark"></button><button id="cancel">Cancel·lar</button></div>' : '<button id="pick">💧 Marcar regades</button>'}
   <div class="grid">${list.map((p, i) => `<a class="card ${picked.has(p.id) ? 'picked' : ''}" data-id="${p.id}" data-q="${esc(fold(p.name + ' ' + p.species))}" href="#p/${p.id}">
   <img class="ph" src="${esc(last(p))}" alt="${esc(p.name)}" loading="lazy">${catBadge(p)}
-  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div><div class="muted">${watered(p)}</div></a>`).join('') || '<p class="muted wide">Encara no hi ha cap planta aquí.</p>'}</div>
+  <div style="font-weight:600;margin-top:8px">${esc(p.name)}</div>${status(p)}</a>`).join('') || `<p class="muted wide">${filter === 'toca' ? 'Ara no en toca cap.' : 'Encara no hi ha cap planta aquí.'}</p>`}</div>
   <a class="btn" href="#cementiri">Cementiri (${dead.length})</a>
   <a class="btn" href="#importar">Importar fotos d'estudi</a>
   <div class="row"><button id="backup">Còpia de seguretat</button><button id="out">Sortir</button></div>`);
@@ -299,11 +322,14 @@ function fitxa(p) {
   <button data-cover="${f.id}" class="${f.url === last(p) ? 'dark' : ''}">${f.url === last(p) ? 'Portada' : 'Fer portada'}</button><button data-gone="${f.id}" style="color:#a11">Esborrar</button></figure>`).join('')}</div>` : ''}
   <h2>Cures</h2><div class="grid"><button data-water="" class="${p.in_water ? '' : 'dark'}">En terra</button><button data-water="1" class="${p.in_water ? 'dark' : ''}">En aigua</button></div><div class="grid">${[['llum', 'Llum'], ['reg', 'Reg'], ['compte', 'Compte']].map(([k, t]) => `<div class="care"><div class="muted">${t}</div><div>${esc(careOf(p)[k] || 'Sense dades')}</div></div>`).join('')}
   <div class="care"><div class="muted">Lloc</div><div>${p.place === 'interior' ? 'Interior' : 'Exterior'}</div></div></div>
-  <div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div>${p.archived_on ? '' : `<button id="water">${p.in_water ? 'Aigua canviada avui' : 'Regada avui'}</button>`}
+  ${p.in_water || !every(p) ? '' : `<div class="muted">Reg orientatiu: cada ${p.water_summer ?? window.daysFor(p.species)?.[0] ?? '?'} dies d'abril a setembre i cada ${p.water_winter ?? window.daysFor(p.species)?.[1] ?? '?'} d'octubre a març. Mira la terra abans.</div>`}
+  ${due(p) ? status(p) : ''}<div class="muted">${p.watered_on ? watered(p) + ' · ' + nice(p.watered_on) : watered(p)}</div>${p.archived_on ? '' : `<button id="water">${p.in_water ? 'Aigua canviada avui' : 'Regada avui'}</button>`}
   <details><summary class="btn">✎ Editar nom i cures</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
   <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg (en terra)<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
+  <div class="grid"><label>Estiu: cada (dies)<input id="wsum" type="number" inputmode="numeric" min="1" max="120" value="${p.water_summer ?? window.daysFor(p.species)?.[0] ?? ''}"></label>
+  <label>Hivern: cada (dies)<input id="wwin" type="number" inputmode="numeric" min="1" max="120" value="${p.water_winter ?? window.daysFor(p.species)?.[1] ?? ''}"></label></div>
   <button id="edit" class="dark">Desar canvis</button><button id="del" style="color:#a11">Esborrar planta</button></div></details>
   <h2>Apunts</h2><select id="kind"><option>Nota</option><option>Trasplantament</option><option>Adob</option><option>Poda</option></select>
   <input type="date" id="when" value="${today()}" aria-label="Data de l'apunt"><textarea id="body" rows="2" placeholder="Què ha passat?" aria-label="Text de l'apunt"></textarea><button id="note">+ Nou apunt</button>
@@ -343,7 +369,12 @@ function fitxa(p) {
     const newCare = species !== p.species ? window.careFor(species) : { llum: $('#llum').value, reg: $('#reg').value, compte: $('#compte').value };
     const typedName = $('#ename').value.trim();
     const name = (typedName === p.name && species !== p.species && window.nameFor(species)) || typedName || p.name;
-    return update({ name, species, place: $('#eplace').value, care: newCare });
+    // Només es desa l'interval si l'has canviat; si no, segueix el de l'espècie.
+    const interval = (sel, i) => {
+      const n = Math.min(120, Math.round(Number($(sel).value)));
+      return species !== p.species || !(n >= 1) || n === window.daysFor(species)?.[i] ? null : n;
+    };
+    return update({ name, species, place: $('#eplace').value, care: newCare, water_summer: interval('#wsum', 0), water_winter: interval('#wwin', 1) });
   });
   on('#note', 'click', async () => {
     must(await db.from('entries').insert({ plant_id: p.id, kind: $('#kind').value, body: $('#body').value.trim(), happened_on: $('#when').value || today() }));
@@ -372,7 +403,7 @@ function vacances(plants) {
   draw(`${back}<div><h1>Mode vacances</h1><div class="muted">Instruccions per a qui et regui les plantes</div></div>
   <div class="grid"><label>Marxo<input type="date" id="from"></label><label>Torno<input type="date" id="to"></label></div>
   ${plants.map((p) => `<div class="row" style="gap:12px;align-items:flex-start"><img class="thumb" src="${esc(last(p))}" alt=""><div style="flex:1"><div style="font-weight:600">${esc(p.name)} <span class="muted">· ${esc(p.place)}</span></div>
-  <textarea data-id="${p.id}" rows="2" aria-label="Instruccions per a ${esc(p.name)}">${esc(careOf(p).reg || '')}</textarea></div></div>`).join('')}
+  <textarea data-id="${p.id}" rows="2" aria-label="Instruccions per a ${esc(p.name)}">${esc([careOf(p).reg, !p.in_water && every(p, today()) ? `Cada ${every(p, today())} dies aprox.` : ''].filter(Boolean).join('. '))}</textarea></div></div>`).join('')}
   <button id="send" class="dark">Enviar instruccions</button>`);
   on('#send', 'click', async () => {
     const text = [`Plantes de la Laura 🌿 ${nice($('#from').value)}${$('#to').value ? ' – ' + nice($('#to').value) : ''}`,
@@ -388,7 +419,7 @@ async function route() {
     if (!session) return login();
     const h = location.hash.slice(1);
     if (h === 'nova') return nova();
-    const all = await load();
+    const [all] = await Promise.all([load(), getForecast()]);
     const plants = all.filter((p) => !p.archived_on);
     if (h === 'cementiri') return cementiri(all.filter((p) => p.archived_on));
     if (h === 'vacances') return vacances(plants);

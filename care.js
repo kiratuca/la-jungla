@@ -85,6 +85,25 @@
     if (has(TOXIC) || c === si) return 'si';
     return has(SAFE) || c === no ? 'no' : '';
   };
+  // Dies entre regs: [abril-setembre, octubre-març]. Orientatiu.
+  const DAYS = {
+    monstera: [7, 14], epipremnum: [7, 14], scindapsus: [8, 16], philodendron: [7, 14], syngonium: [7, 12], anthurium: [5, 9],
+    alocasia: [4, 8], aglaonema: [8, 14], dieffenbachia: [7, 12], spathiphyllum: [4, 8], zamioculcas: [18, 35], sansevieria: [18, 35],
+    'dracaena trifasciata': [18, 35], dracaena: [9, 16], yucca: [14, 30], chlorophytum: [6, 10], calathea: [4, 8], goeppertia: [4, 8],
+    maranta: [4, 8], peperomia: [9, 16], 'pilea peperomioides': [7, 12], ficus: [7, 14], schefflera: [8, 14], heptapleurum: [8, 14],
+    tradescantia: [5, 10], hedera: [5, 10], nephrolepis: [3, 6], asplenium: [4, 7], chamaedorea: [6, 10], dypsis: [6, 10], hoya: [10, 20],
+    aloe: [14, 30], aristaloe: [14, 30], aeonium: [18, 14], crassula: [12, 30], echeveria: [10, 30], sedum: [10, 30], petrosedum: [10, 30],
+    haworthia: [14, 30], haworthiopsis: [14, 30], kalanchoe: [10, 25], curio: [12, 25], trichocereus: [18, 45], opuntia: [18, 45],
+    mammillaria: [18, 45], agave: [18, 45], euphorbia: [14, 30], 'euphorbia pulcherrima': [6, 9], schlumbergera: [7, 12],
+    phalaenopsis: [7, 12], lavandula: [7, 18], 'salvia rosmarinus': [6, 14], ocimum: [2, 4], mentha: [2, 5], pelargonium: [4, 10],
+    hydrangea: [2, 7], bougainvillea: [6, 18], citrus: [4, 10], olea: [10, 25], rosa: [3, 10], cyclamen: [6, 5],
+    mesembryanthemum: [8, 25], plectranthus: [5, 10],
+  };
+  window.daysFor = (species) => {
+    const s = (species || '').trim().toLowerCase();
+    const k = Object.keys(DAYS).filter((k) => s === k || s.startsWith(k + ' ')).sort((a, b) => b.length - a.length)[0];
+    return k ? DAYS[k] : null;
+  };
   window.careFor = (species) => { const e = find(species); return e ? { llum: e.llum, reg: e.reg, compte: e.compte } : {}; };
   window.nameFor = (species) => find(species)?.nom || '';
 })();

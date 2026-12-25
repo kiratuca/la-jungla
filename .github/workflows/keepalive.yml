@@ -1,0 +1,15 @@
+# Fa una consulta a la base de dades perquè Supabase no pausi el projecte.
+name: Mantenir Supabase actiu
+on:
+  schedule:
+    - cron: '17 6,18 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta
+        run: |
+          KEY='sb_publishable_oQfOyrlHeL9RrdcznMk9pw_96H3veus'
+          curl -fsS --retry 3 -X POST 'https://ccgfatwfcxpjiwgsksji.supabase.co/rest/v1/rpc/ping' -H "apikey: $KEY" -H 'Content-Type: application/json' -d '{}'
