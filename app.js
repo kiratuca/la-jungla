@@ -88,6 +88,7 @@ const I = {
   camera: icon('<path d="M4 8h3l1.5-2.5h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>'),
   download: icon('<path d="M12 4v11m-5-4.5 5 5 5-5M5 20h14"/>'),
   exit: icon('<path d="M14 4H5v16h9M10 12h11m-4-4 4 4-4 4"/>'),
+  trash: icon('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>'),
   dots: icon('<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>'),
 };
 const MARK = '<img class="mark" src="icon-180-v3.png" alt="">';
@@ -457,7 +458,7 @@ function fitxa(p) {
   <label id="datebox">Data de la foto<input type="date" id="pdate"></label>
   <button id="mkcover" class="dark">Fer portada</button>
   <label id="restudio" class="btn filebtn">Canviar la foto d'estudi<input type="file" id="studio2" accept="image/*"></label>
-  <button id="gone" class="plain">Eliminar foto</button></div></dialog>
+  <button id="gone" class="plain danger">${I.trash}Eliminar foto</button></div></dialog>
 
   <dialog id="editor"><div class="stack"><div class="row between"><h2>Editar</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
@@ -466,7 +467,7 @@ function fitxa(p) {
   <label>Llum<input id="llum" value="${esc(care.llum)}"></label><label>Reg (en terra)<input id="reg" value="${esc(care.reg)}"></label><label>Compte<input id="compte" value="${esc(care.compte)}"></label>
   <div class="grid"><label>Estiu: cada (dies)<input id="wsum" type="number" inputmode="numeric" min="1" max="120" value="${p.water_summer ?? days0[0] ?? ''}"></label>
   <label>Hivern: cada (dies)<input id="wwin" type="number" inputmode="numeric" min="1" max="120" value="${p.water_winter ?? days0[1] ?? ''}"></label></div>
-  <button id="edit" class="dark">Desar canvis</button><button id="del" class="plain">Esborrar planta</button></div></dialog>`);
+  <button id="edit" class="dark">Desar canvis</button><button id="del" class="plain danger">${I.trash}Esborrar planta</button></div></dialog>`);
 
   let open = null;
   const viewer = $('#viewer');
