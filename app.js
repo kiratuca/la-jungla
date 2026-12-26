@@ -453,14 +453,14 @@ function fitxa(p) {
   <button id="doubt">Tinc un dubte</button>
   ${p.archived_on ? '' : '<button id="archive" class="plain">Ja no la tinc</button>'}
 
-  <dialog id="viewer"><div class="stack"><div class="row between"><h2>Foto</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
+  <dialog id="viewer"><div class="stack"><div class="row between dhead"><h2>Foto</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
   <img id="big" class="ph" alt="Foto ampliada">
   <label id="datebox">Data de la foto<input type="date" id="pdate"></label>
   <button id="mkcover" class="dark">Fer portada</button>
   <label id="restudio" class="btn filebtn">Canviar la foto d'estudi<input type="file" id="studio2" accept="image/*"></label>
   <button id="gone" class="plain danger">${I.trash}Eliminar foto</button></div></dialog>
 
-  <dialog id="editor"><div class="stack"><div class="row between"><h2>Editar</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
+  <dialog id="editor"><div class="stack"><div class="row between dhead"><h2>Editar</h2><button data-close class="plain" aria-label="Tancar">${I.close}</button></div>
   <label>Nom comú<input id="ename" value="${esc(p.name)}"></label><label>Espècie<input id="especies" value="${esc(p.species)}"></label>
   <label>Lloc de casa<input id="room" list="rooms" value="${esc(p.room)}" placeholder="Menjador, balcó…"><datalist id="rooms">${rooms.map((r) => `<option value="${esc(r)}">`).join('')}</datalist></label>
   <label>Interior o exterior<select id="eplace"><option value="interior">Interior</option><option value="exterior" ${p.place === 'exterior' ? 'selected' : ''}>Exterior</option></select></label>
@@ -471,8 +471,23 @@ function fitxa(p) {
 
   let open = null;
   const viewer = $('#viewer');
-  on('#openedit', 'click', () => $('#editor').showModal());
+  on('#openedit', 'click', () => {
+    const d = $('#editor');
+    d.querySelectorAll('input, select').forEach((x) => (x.dataset.start ??= x.value));
+    d.showModal();
+  });
   on('[data-close]', 'click', (b) => b.closest('dialog').close());
+  // Tocar fora tanca la finestra. Si a Editar hi ha canvis sense desar, pregunta abans.
+  app.querySelectorAll('dialog').forEach((d) => {
+    const outside = (e) => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+    let started = false;
+    d.addEventListener('pointerdown', (e) => (started = outside(e)));
+    d.addEventListener('click', (e) => {
+      if (!started || !outside(e)) return;
+      const changed = d.id === 'editor' && [...d.querySelectorAll('input, select')].some((x) => x.value !== x.dataset.start);
+      if (!changed || confirm('Vols tancar sense desar els canvis?')) { d.close(); if (changed) route(); }
+    });
+  });
   on('[data-open]', 'click', (b) => {
     open = shots.find((f) => f.id === b.dataset.open);
     $('#big').src = open.url;
